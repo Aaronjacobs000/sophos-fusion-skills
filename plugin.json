@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sophos-fusion-skills",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Unofficial skills to author, validate, deploy, and run Sophos Fusion playbooks and custom connectors, and to build custom parsers and detection rules, from a coding agent, with write confirmations and a rollback ledger.",
   "author": {
     "name": "Aaron Jacobs",

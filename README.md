@@ -8,7 +8,7 @@
 
 # Sophos Fusion Skills
 
-[![Version](https://img.shields.io/badge/version-0.2.0-2f6fd6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.3.0-2f6fd6)](CHANGELOG.md)
 [![CI](https://github.com/Aaronjacobs000/sophos-fusion-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/Aaronjacobs000/sophos-fusion-skills/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
@@ -279,6 +279,8 @@ CI runs all four on Node 22, 24, and 26, on Ubuntu, macOS, and Windows. A weekly
 What has been run so far: the full cycle on an XDR test tenant in eu02, and the read and round-trip levels on an MDR tenant in us01, both on 21/11/2026, with counts unchanged afterward. On the XDR tenant, the Closed case detection note example also ran on a real test case: one run, one comment, and the template and instance removed afterward.
 
 The parsers and rules ran on the same XDR tenant on 22/11/2026: the OpenCanary tenant check matched the emulator on all 48 lines, the parsers installed off, went on, and normalized synthetic lines sent through a test HTTP Ingest integration with no field differences, the four rules installed off, search-tested in agreement with Data Lake, went on and each fired, and the case rule logged in Test state for a Medium detection. Both `--suite` levels passed, and parser, rule, case rule, template, and integration lists matched the baseline afterward.
+
+The `--ingest` step ran on an MDR test tenant on 05/12/2026: 48 lines in one request, and `verify-ingest` read 46 records back from Data Lake, all from the child parser, with no path or field differences. Parser counts matched before and after.
 
 ## Troubleshooting
 

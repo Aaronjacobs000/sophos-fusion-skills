@@ -10,7 +10,7 @@
       "name": "sophos-fusion-skills",
       "source": "./",
       "description": "Unofficial skills to author, validate, deploy, and run Sophos Fusion playbooks and custom connectors, and to build custom parsers and detection rules, from a coding agent.",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "category": "security",
       "tags": ["sophos", "fusion", "soar", "playbooks"]
     }

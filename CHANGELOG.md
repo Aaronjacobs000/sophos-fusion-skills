@@ -2,8 +2,16 @@
 
 All notable changes to this project are listed here. Versions follow semantic versioning.
 
-## Unreleased
+## 0.3.0 (2026-12-05)
 
+Checks that stop an agent from guessing a parser, a standalone scaffold, and an opt-in live ingest test.
+
+- `parser.mjs check` warns (`cef-cut`) when a CEF value holds an unescaped `=` and no field keeps the whole value. `CEF()` starts a key at the word before such an `=`, so `request=GET /login?user=admin HTTP/1.1` gave `request` the value `GET`, and check still reported 0 errors. The warning names the key and the line numbers, never the value, and `--strict` fails on it. The syntax reference shows how to read the whole value from `originalData$`.
+- `parser.mjs scaffold --standalone` writes one standalone parser in the `--schema` schema, such as `scwx.nids` for CEF alerts. `--schema` alone still makes a parent and children when the event types go to different schemas.
+- Every SKILL.md tells an agent that can't run commands, such as one in a chat or Ask mode or one that only has the pages from the web, to stop and say so, with a link to the setup guides. `tools/check-manifests.mjs` reports a SKILL.md without that line.
+- CI runs on Node 26 as well as 22 and 24, since winget and Homebrew now install 26 as the LTS.
+- `tools/live-smoke.mjs --suite parsers --level full --yes --ingest` posts the OpenCanary example's synthetic lines to a test HTTP Ingest integration while the parsers are on, then runs `verify-ingest` on the records. It is off unless asked. The integration URL and key come from `SOPHOS_FUSION_INGEST_URL` and `SOPHOS_FUSION_INGEST_KEY`, the key is never printed, and the URL must be an integration URL on `ingest.<environment>.taegis.secureworks.com`. Lines go as `text/plain`, one per line, in requests under about 100 KB, with backoff and jitter on 408, 429, and 5xx and no retry on 400, 403, or 413. The lines' dates move to the day before, because Data Lake Search refuses a search over more than 31 days. The API host allowlist is unchanged. On an MDR test tenant on 05/12/2026, the 48 lines went in one request (HTTP 200), and `verify-ingest` read 46 records back from Data Lake within 3 minutes, all from the child parser, with no path or field differences. The 2 lines only the parent takes, which stay in generic, did not show in a generic search.
+- The vendored library is re-synced to commit 07ac829, which lints a parser on an unknown `!SCHEMA` past the fields it sets, so `check` lists the lint's other problems beside the schema error.
 - The vendored library is re-synced to commit 699e217 for its scan and rule query fixes: the rule checks read `!MATCHES_REGEX` and hold its pattern to the rule engine's regex limits, they refuse `FROM thirdpartyalert` because Data Lake Search refuses it, and the personal data scan checks an IPv4 address right after a colon, such as `IP:10.20.0.5`.
 - `parser.mjs check` reports an unknown `!SCHEMA`, such as `scwx.networkevent`, as an error that lists the schemas custom parsers can use. Before, a parser that set any `$` field under one stopped the check with "Cannot read properties of null".
 - The parsers skill says `!SCHEMA` takes only the listed schema IDs, with `scwx.nids` for network IDS and NDR alerts, and how `CEF()` reads a header by number and a `csN` value by its label.
