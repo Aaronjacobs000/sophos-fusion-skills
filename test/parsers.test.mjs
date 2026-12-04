@@ -102,6 +102,51 @@ describe('the offline check', () => {
     assert.ok(P.checkFolder(f).problems.some((p) => p.code === 'builtin-parent'));
   });
 
+  test('a CEF value cut at an unescaped = is a warning that names the key and line, never the value', () => {
+    const dir = tempDir();
+    const samples = path.join(dir, 'masked.log');
+    fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', 'parsers', 'ndr-cef.log'), samples);
+    const out = path.join(dir, 'probe');
+    assert.equal(runScript(SCRIPT, ['scaffold', '--samples', samples, '--vendor', 'Acme', '--product', 'Probe', '--out', out, '--schema', 'scwx.nids', '--standalone', '--quiet']).status, 0);
+    // CEF() gives request the value GET on line 1 and starts a key at /login?user.
+    const r = runScript(SCRIPT, ['check', out, '--quiet']);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(r.json.errors, 0);
+    assert.equal(r.json.warnings, 1);
+    const cut = r.json.problems.find((p) => p.code === 'cef-cut');
+    assert.deepEqual([cut.level, cut.key, cut.lines], ['warning', 'request', [1]]);
+    assert.match(cut.message, /^samples\.log line 1: the request value holds an unescaped =, so CEF\(\) cuts it/);
+    assert.ok(!cut.message.includes('/login') && !r.stderr.includes('/login'), 'the warning prints no sample value');
+    assert.equal(runScript(SCRIPT, ['check', out, '--strict', '--quiet']).json.ok, false);
+    // Read from the line up to the next key, as syntax.md shows, the whole value is kept and the warning goes.
+    const file = path.join(out, 'ACME_PROBE_CEF_STANDALONE_NIDS.parser.txt');
+    const text = fs.readFileSync(file, 'utf8');
+    assert.match(text, /^md_request\.value\$ = STRING\(values\["request"\]\)$/m);
+    fs.writeFileSync(file, text.replace(/^md_request\.value\$ = STRING\(values\["request"\]\)$/m, 'requestLine = originalData$|(?:^|[\\s|])request=(?P<v>.*?)(?:\\s+[A-Za-z_][A-Za-z0-9_.-]*[=]|\\s*$)\nmd_request.value$ = STRING(requestLine["v"])'));
+    assert.equal(runScript(SCRIPT, ['expected', out, '--quiet']).status, 0);
+    const fixed = runScript(SCRIPT, ['check', out, '--strict', '--quiet']);
+    assert.deepEqual([fixed.json.ok, fixed.json.errors, fixed.json.warnings], [true, 0, 0], JSON.stringify(fixed.json.problems));
+    const rec = P.emulate(P.loadParserFolder(out))[0].normalized.event_metadata.record.find((x) => x.key === 'request');
+    assert.equal(rec.value, 'GET /login?user=admin HTTP/1.1');
+  });
+
+  test('CEF lines with no unescaped = in a value give no cut warning', () => {
+    const dir = tempDir();
+    const samples = path.join(dir, 'masked.log');
+    fs.writeFileSync(samples, fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'parsers', 'ndr-cef.log'), 'utf8').split('\n').slice(1).join('\n'));
+    const out = path.join(dir, 'probe');
+    assert.equal(runScript(SCRIPT, ['scaffold', '--samples', samples, '--vendor', 'Acme', '--product', 'Probe', '--out', out, '--schema', 'scwx.nids', '--standalone', '--quiet']).status, 0);
+    const r = runScript(SCRIPT, ['check', out, '--strict', '--quiet']);
+    assert.deepEqual([r.json.ok, r.json.errors, r.json.warnings], [true, 0, 0], JSON.stringify(r.json.problems));
+  });
+
+  test('cefWholeValue reads a value up to the next key name and =', () => {
+    const line = 'CEF:0|A|B|1|2|N|5|request=GET /a?b=1&c=2 HTTP/1.1 msg=ok';
+    assert.equal(P.cefWholeValue(line, 'request'), 'GET /a?b=1&c=2 HTTP/1.1');
+    assert.equal(P.cefWholeValue(line, 'msg'), 'ok');
+    assert.equal(P.cefWholeValue(line, 'cs9'), null);
+  });
+
   test('flattening puts the parent body before the child with a PATTERN confirm', () => {
     const flat = P.flattenChild(PARENT.text, CHILD.text, 'X');
     assert.match(flat, /^!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=X\n!SCHEMA=scwx\.thirdpartyalert\n!TRIMALLOFF\n/);

@@ -47,6 +47,15 @@ eventTimeUsec$ = DATETIME(t, "2006-01-02T15:04:05Z07:00")
 | `SPLIT(text, separator)` | Text into a list |
 | `URL_PARSE(url)` | A URL's parts |
 
+A CEF value with an unescaped `=` in it, as in `request=GET /login?user=admin HTTP/1.1`, is cut short: `CEF()` starts a key at the word before the `=`, so `request` reads `GET` and a key named `/login?user` appears. `check` warns (`cef-cut`) when no field keeps such a value whole. Read the key from the line instead, up to the next key name and `=`:
+
+```text
+requestLine = originalData$|(?:^|[\s|])request=(?P<v>.*?)(?:\s+[A-Za-z_][A-Za-z0-9_.-]*[=]|\s*$)
+request = STRING(requestLine["v"])
+```
+
+A value read this way keeps a `\=` escape as written, where `CEF()` would unescape it.
+
 XML has no helper: read it with capture patterns. Save an XML source as format `UNSTRUCTURED` (the API has CEF, LEEF, JSON, and UNSTRUCTURED only).
 
 RE2 has no lookahead, lookbehind, backreference, or possessive quantifier, and repeat counts go up to 1000.
