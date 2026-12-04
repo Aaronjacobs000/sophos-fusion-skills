@@ -1,7 +1,7 @@
 # Vendored: Unofficial Sophos Fusion XDR and SIEM Library
 
 - Upstream: https://github.com/Aaronjacobs000/sophos-xdr-siem-library
-- Commit: 07ac82932407c0a6a1e0b88a8aa8fccc937de725
+- Commit: f23b8a751bfd9894168a5ce1560cefd47bc00803
 - Synced: 2026-12-04
 - License: MIT, see `LICENSE` in this folder. `ATTRIBUTIONS.md` credits gitleaks (MIT) for `studio/core/gitleaks-rule.js` and `studio/core/gitleaks.js`, and says where `studio/core/schema-data.js` comes from.
 - Files: every file in `studio/core`, and `studio/app/plan.js`, copied without changes. The scripts import them through `lib/xsl.mjs` only.
@@ -12,11 +12,11 @@ To update, run `node tools/sync-library.mjs <library clone> --sha <commit on mai
 | File | sha256 |
 | --- | --- |
 | `studio/core/auth0-log-types.js` | `efbd284c99c2cdcaa6d3e123a77ce40a1970c86cd0925c8815f4c99397e647d9` |
-| `studio/core/detect.js` | `218ea730e016289e884ca946bd682dfd5c28a1344ce69d013c2ef3d888bcfa7a` |
+| `studio/core/detect.js` | `530b0a16475bcb2c53a48aa303b361c17e2e0e54ae485a758e314a49f5e399e4` |
 | `studio/core/engine.js` | `fa2e84385f68a0d22bbfa66687237662dd24faa5bd378a82aa049cbf8d62717d` |
-| `studio/core/formats.js` | `4c2343b3c6cb1f1b3dcf4dc3130e286f7df40f8c98ce58b21385e8bcd5e11cad` |
+| `studio/core/formats.js` | `ef60544099537c4a7a019a5b846505e5db7fb66494960eac47286ebe4ded0399` |
 | `studio/core/functions.js` | `ac39d8d9d90e5a253d993cdf1383c0dd697bff2c2477cc355cfca87a45cb661f` |
-| `studio/core/generate.js` | `a2eee387ff27d081bb9faef4eff90bc077462d8910734c3d58247637cc17573a` |
+| `studio/core/generate.js` | `0833b2fe92c41ac7baed4fe7bdd29bda2bbb3e6408329b783da2e426a6f3fd86` |
 | `studio/core/gitleaks-rule.js` | `fcc240d4073aa811b56fc06a50d00789057d6b8667411c2d1cd502f2fbb72307` |
 | `studio/core/gitleaks.js` | `70055ed0f0740f44067cd6bfd8fc59874a1253a31b9be445c5a3c60ea75d825d` |
 | `studio/core/goregex.js` | `8dd2017971cad064b9df3724dcd71d8ba936957610f7051f48961c211ee53f45` |
@@ -25,7 +25,7 @@ To update, run `node tools/sync-library.mjs <library clone> --sha <commit on mai
 | `studio/core/language.js` | `111b189a9284fd62f8dbbe7e521c41e5803622080b563f6d16360e71e4030a70` |
 | `studio/core/library.js` | `f9913e561dc5d1410c9bdbd30d7975884b7168df6794a9a0a6890724063a4ffb` |
 | `studio/core/lint.js` | `3af22006cf3fc5dbcca04ac585790ee3249e85b7532cb92ec41796a033e892e0` |
-| `studio/core/mapping.js` | `2ae3b213b77a55bffc0606fbb0537b9cb7d966811a0a7026198eb74e9b2c7784` |
+| `studio/core/mapping.js` | `a3dbfcec561c60217c31a9e2b1d3139fd1694fce088129ccb7a27335648b1d68` |
 | `studio/core/normalize.js` | `356e59c2008265cd0e8a5cf249acacea3ac9fd0020c95b9a0389107b46d2eed6` |
 | `studio/core/notes.js` | `b57b9c389dee754ae5a718f63c7be70eecb18741c147e8705f148bd22840aac9` |
 | `studio/core/ql.js` | `0e6b9db34fd3cb606450a9bef4fb28f798322fd45fba626391d1ca4bbb3cc044` |

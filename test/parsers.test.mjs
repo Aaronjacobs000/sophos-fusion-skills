@@ -108,26 +108,27 @@ describe('the offline check', () => {
     fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', 'parsers', 'ndr-cef.log'), samples);
     const out = path.join(dir, 'probe');
     assert.equal(runScript(SCRIPT, ['scaffold', '--samples', samples, '--vendor', 'Acme', '--product', 'Probe', '--out', out, '--schema', 'scwx.nids', '--standalone', '--quiet']).status, 0);
-    // CEF() gives request the value GET on line 1 and starts a key at /login?user.
+    const request = () => P.emulate(P.loadParserFolder(out))[0].normalized.event_metadata.record.find((x) => x.key === 'request').value;
+    // The generator reads a value with an unescaped = in it from the line, so the scaffold keeps it whole.
+    const scaffolded = runScript(SCRIPT, ['check', out, '--strict', '--quiet']);
+    assert.deepEqual([scaffolded.json.ok, scaffolded.json.errors, scaffolded.json.warnings], [true, 0, 0], JSON.stringify(scaffolded.json.problems));
+    assert.equal(request(), 'GET /login?user=admin HTTP/1.1');
+    // A hand-written parser that takes CEF()'s value gets GET for request on line 1, and CEF() starts a key at /login?user.
+    const file = path.join(out, 'ACME_PROBE_CEF_STANDALONE_NIDS.parser.txt');
+    const text = fs.readFileSync(file, 'utf8');
+    assert.match(text, /^md_request\.value\$ = STRING\(requestWhole\)$/m);
+    fs.writeFileSync(file, text.replace(/^md_request\.value\$ = STRING\(requestWhole\)$/m, 'md_request.value$ = STRING(values["request"])'));
+    assert.equal(runScript(SCRIPT, ['expected', out, '--quiet']).status, 0);
     const r = runScript(SCRIPT, ['check', out, '--quiet']);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.equal(r.json.errors, 0);
-    assert.equal(r.json.warnings, 1);
+    assert.equal(r.json.warnings, 1, JSON.stringify(r.json.problems));
     const cut = r.json.problems.find((p) => p.code === 'cef-cut');
     assert.deepEqual([cut.level, cut.key, cut.lines], ['warning', 'request', [1]]);
     assert.match(cut.message, /^samples\.log line 1: the request value holds an unescaped =, so CEF\(\) cuts it/);
     assert.ok(!cut.message.includes('/login') && !r.stderr.includes('/login'), 'the warning prints no sample value');
     assert.equal(runScript(SCRIPT, ['check', out, '--strict', '--quiet']).json.ok, false);
-    // Read from the line up to the next key, as syntax.md shows, the whole value is kept and the warning goes.
-    const file = path.join(out, 'ACME_PROBE_CEF_STANDALONE_NIDS.parser.txt');
-    const text = fs.readFileSync(file, 'utf8');
-    assert.match(text, /^md_request\.value\$ = STRING\(values\["request"\]\)$/m);
-    fs.writeFileSync(file, text.replace(/^md_request\.value\$ = STRING\(values\["request"\]\)$/m, 'requestLine = originalData$|(?:^|[\\s|])request=(?P<v>.*?)(?:\\s+[A-Za-z_][A-Za-z0-9_.-]*[=]|\\s*$)\nmd_request.value$ = STRING(requestLine["v"])'));
-    assert.equal(runScript(SCRIPT, ['expected', out, '--quiet']).status, 0);
-    const fixed = runScript(SCRIPT, ['check', out, '--strict', '--quiet']);
-    assert.deepEqual([fixed.json.ok, fixed.json.errors, fixed.json.warnings], [true, 0, 0], JSON.stringify(fixed.json.problems));
-    const rec = P.emulate(P.loadParserFolder(out))[0].normalized.event_metadata.record.find((x) => x.key === 'request');
-    assert.equal(rec.value, 'GET /login?user=admin HTTP/1.1');
+    assert.equal(request(), 'GET');
   });
 
   test('CEF lines with no unescaped = in a value give no cut warning', () => {
