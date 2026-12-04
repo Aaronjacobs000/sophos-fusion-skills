@@ -20,7 +20,7 @@ eventTimeUsec$ = DATETIME(t, "2006-01-02T15:04:05Z07:00")
 ```
 
 - Directives come first, one per line: `!SAMPLE`, `!CONFIRMWITH` (`PATTERN` or `EXPRESSION`), `!CONFIRMSTRING`, `!SCHEMA`, `!TRIMALLOFF`, `!SANITIZEALLOFF`, `!DISABLED`, `!IMPORT`, `!IMPORTONLY`, `!PARENT`.
-- `!SCHEMA` is one of the schema IDs: `scwx.generic`, `scwx.auth`, `scwx.antivirus`, `scwx.apicall`, `scwx.cloudaudit`, `scwx.dhcp`, `scwx.dnsquery`, `scwx.email`, `scwx.encrypt`, `scwx.filemod`, `scwx.http`, `scwx.managementevent`, `scwx.netflow`, `scwx.nids`, `scwx.process`, `scwx.registry`, `scwx.thirdpartyalert`. `parser.mjs tenant-check` reads the tenant's own list.
+- `!SCHEMA` is one of the schema IDs: `scwx.generic`, `scwx.auth`, `scwx.antivirus`, `scwx.apicall`, `scwx.cloudaudit`, `scwx.dhcp`, `scwx.dnsquery`, `scwx.email`, `scwx.encrypt`, `scwx.filemod`, `scwx.http`, `scwx.managementevent`, `scwx.netflow`, `scwx.nids`, `scwx.process`, `scwx.registry`, `scwx.thirdpartyalert`. `parser.mjs check` refuses any other name, and `parser.mjs tenant-check` reads the tenant's own list.
 - Fields that end in `$` are schema fields (`targetUserName$`) or engine variables (`originalData$`). Other names are local variables.
 - A statement reads only variables set above it. The engine refuses a parser that reads a variable before any statement sets it, even in an IF branch it doesn't take.
 
@@ -42,7 +42,7 @@ eventTimeUsec$ = DATETIME(t, "2006-01-02T15:04:05Z07:00")
 | --- | --- |
 | `m = x\|regex` | Match `x` against an RE2 regex. `m["name"]` is a named group, `""` when it doesn't match |
 | `JSON(text)` | Parse JSON. `j["$.a.b"]` reads a JSONPath |
-| `CEF(line)`, `LEEF(line)` | Parse a CEF or LEEF line into header and extension fields |
+| `CEF(line)`, `LEEF(line)` | Parse a CEF or LEEF line into header and extension fields. A CEF header reads by number, `v["0"]` (`CEF:0`) to `v["6"]` (severity). Extension values keep their spaces, and a `csN` or `cnN` value also reads by its label, so don't split the extension with a regex |
 | `SPLIT_NAME_VALUES(text, delimiter, separator, quote)` | key=value text into a map |
 | `SPLIT(text, separator)` | Text into a list |
 | `URL_PARSE(url)` | A URL's parts |

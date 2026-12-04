@@ -6,6 +6,7 @@ All notable changes to this project are listed here. Versions follow semantic ve
 
 - The vendored library is re-synced to commit 699e217 for its scan and rule query fixes: the rule checks read `!MATCHES_REGEX` and hold its pattern to the rule engine's regex limits, they refuse `FROM thirdpartyalert` because Data Lake Search refuses it, and the personal data scan checks an IPv4 address right after a colon, such as `IP:10.20.0.5`.
 - `parser.mjs check` reports an unknown `!SCHEMA`, such as `scwx.networkevent`, as an error that lists the schemas custom parsers can use. Before, a parser that set any `$` field under one stopped the check with "Cannot read properties of null".
+- The parsers skill says `!SCHEMA` takes only the listed schema IDs, with `scwx.nids` for network IDS and NDR alerts, and how `CEF()` reads a header by number and a `csN` value by its label.
 
 ## 0.2.0 (2026-11-22)
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import * as P from '../lib/parsers.mjs';
 import { readLedger, record, startRun } from '../lib/ledger.mjs';
 import { setQuiet } from '../lib/log.mjs';
-import { enumNumbers, schemaInfo, typeKind } from '../lib/xsl.mjs';
+import { enumNumbers, schemaInfo, SCHEMA_IDS, typeKind } from '../lib/xsl.mjs';
 import { fakeClient } from './helpers/fake-client.mjs';
 import { authRules, FAKE, ROOT, runScript, tempDir } from './helpers/scenario.mjs';
 
@@ -85,6 +85,14 @@ describe('the offline check', () => {
     assert.match(schema.message, /scwx\.networkevent is not a schema custom parsers can use\. Use one of .*scwx\.nids/);
     assert.ok(r.problems.some((p) => p.code === 'lint-skipped' && p.level === 'warning'));
     assert.equal(r.summary.lines, 48);
+  });
+
+  test('syntax.md lists exactly the schema IDs check accepts', () => {
+    const doc = fs.readFileSync(path.join(ROOT, 'skills', 'parsers', 'references', 'syntax.md'), 'utf8');
+    const line = doc.split('\n').find((l) => l.startsWith('- `!SCHEMA` is one of the schema IDs:'));
+    assert.ok(line, 'syntax.md has the schema ID line');
+    const listed = [...line.matchAll(/`(scwx\.[a-z]+)`/g)].map((m) => m[1]);
+    assert.deepEqual([...listed].sort(), [...SCHEMA_IDS].sort());
   });
 
   test('a child of a built-in parser is refused in v1', () => {

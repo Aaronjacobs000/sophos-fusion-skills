@@ -46,7 +46,7 @@ Keep the parser folder outside any repository: its `samples.log` holds the maske
 
 ### 2. Edit and check
 
-Edit the parsers with [syntax.md](references/syntax.md). `check` lints them, runs every line in the emulator, and reports per line the parser path, the schema, the fields set, and enum fields by member name. `blocked 1` means NotBlocked on the HTTP schema, so read enums by name.
+Edit the parsers with [syntax.md](references/syntax.md). `!SCHEMA` takes only the schema IDs listed there (network IDS and NDR alerts go to `scwx.nids`), and `check` refuses any other name. `check` lints them, runs every line in the emulator, and reports per line the parser path, the schema, the fields set, and enum fields by member name. `blocked 1` means NotBlocked on the HTTP schema, so read enums by name.
 
 - `!SAMPLE=` lines must be lines of `samples.log`, so no unmasked line reaches the tenant's parser code.
 - Each child needs a line in `test-confirms.json`: a PATTERN regex (RE2) that matches exactly the lines the child takes. The tenant's test call runs one unsaved parser, so tenant-check runs each child flattened with its parent under that pattern. `check` proves the pattern picks the same lines as the child's own confirm.
