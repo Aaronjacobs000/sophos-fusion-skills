@@ -77,13 +77,15 @@ describe('the offline check', () => {
   });
 
   test('an unknown !SCHEMA is an error that names the schemas, not a crash in the lint', () => {
-    const text = '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=opencanary\n!SCHEMA=scwx.networkevent\n\nsensorType$ = "OpenCanary"\nsourceAddress$ = "192.0.2.1"\n';
+    const text = '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=opencanary\n!SCHEMA=scwx.networkevent\n\nsensorType$ = "OpenCanary"\nsourceAddress$ = "192.0.2.1"\nsourcePort$ = INT("1")\n';
     const f = { ...folder, parsers: [{ name: 'OPENCANARY_NETWORKEVENT', role: 'standalone', parent: null, schema: 'scwx.networkevent', text }], testConfirms: {} };
     const r = P.checkFolder(f);
     assert.equal(r.ok, false);
     const schema = r.problems.find((p) => p.code === 'schema');
     assert.match(schema.message, /scwx\.networkevent is not a schema custom parsers can use\. Use one of .*scwx\.nids/);
-    assert.ok(r.problems.some((p) => p.code === 'lint-skipped' && p.level === 'warning'));
+    // Since library commit 07ac829 the lint runs on past the fields set under the unknown schema.
+    assert.ok(!r.problems.some((p) => p.code === 'lint-skipped'));
+    assert.ok(r.problems.some((p) => p.code === 'lint:arity' && p.level === 'error'), 'the rest of the lint still runs');
     assert.equal(r.summary.lines, 48);
   });
 
