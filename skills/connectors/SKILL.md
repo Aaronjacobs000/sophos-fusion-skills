@@ -6,6 +6,8 @@ license: MIT
 
 # Connectors: a custom HTTP connector
 
+These skills work only by running their Node scripts. If you can't run commands in this session (a chat or Ask mode, or only these pages from the web), stop and tell the person so, and link the [setup guides](https://github.com/Aaronjacobs000/sophos-fusion-skills/blob/main/docs/setup/README.md). Don't write a template, connector, parser, or rule without running the checks.
+
 Scripts live in `${CLAUDE_SKILL_DIR}/scripts/`. The connector format is in [connector-dsl.md](references/connector-dsl.md). If those paths show literally, they mean the folders next to this file. The deployment and validation scripts are in the sibling skill folders (`${CLAUDE_PLUGIN_ROOT}/skills/<skill>/scripts/`, or two levels up from here).
 
 ## 1. Make sure you need one

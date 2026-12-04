@@ -6,6 +6,8 @@ license: MIT
 
 # Validation: three levels
 
+These skills work only by running their Node scripts. If you can't run commands in this session (a chat or Ask mode, or only these pages from the web), stop and tell the person so, and link the [setup guides](https://github.com/Aaronjacobs000/sophos-fusion-skills/blob/main/docs/setup/README.md). Don't write a template, connector, parser, or rule without running the checks.
+
 Scripts live in `${CLAUDE_SKILL_DIR}/scripts/`. If that shows literally, it means the folder next to this file.
 
 ```bash

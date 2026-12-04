@@ -6,6 +6,8 @@ license: MIT
 
 # Parsers: samples to a parser running in the tenant
 
+These skills work only by running their Node scripts. If you can't run commands in this session (a chat or Ask mode, or only these pages from the web), stop and tell the person so, and link the [setup guides](https://github.com/Aaronjacobs000/sophos-fusion-skills/blob/main/docs/setup/README.md). Don't write a template, connector, parser, or rule without running the checks.
+
 Scripts live in `${CLAUDE_SKILL_DIR}/scripts/`. If that shows literally, it means the folder next to this file. The parser language is in [syntax.md](references/syntax.md), the API calls and what was measured in [api.md](references/api.md), and how the tests work in [testing.md](references/testing.md).
 
 ```bash

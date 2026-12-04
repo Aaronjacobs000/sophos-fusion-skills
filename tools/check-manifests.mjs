@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks every plugin manifest parses, agrees on name and version, and that
-// every skill folder has a SKILL.md whose frontmatter fits the portable format.
+// every skill folder has a SKILL.md whose frontmatter fits the portable format
+// and that tells an agent that can't run commands to stop.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -105,6 +106,8 @@ for (const entry of manifests.claudeMarket?.plugins || []) {
 const skillsDir = path.join(root, 'skills');
 const skills = fs.readdirSync(skillsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 const PORTABLE = new Set(['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools']);
+// An agent that can't run the scripts guesses instead, so every skill tells it to stop.
+const STOP_LINE = "If you can't run commands in this session";
 for (const s of skills) {
   const file = path.join(skillsDir, s, 'SKILL.md');
   if (!fs.existsSync(file)) {
@@ -127,6 +130,7 @@ for (const s of skills) {
   if (!v.description || v.description.length > 1024) problems.push(`skills/${s}/SKILL.md: description missing or over 1024 characters`);
   for (const k of Object.keys(v)) if (!PORTABLE.has(k)) problems.push(`skills/${s}/SKILL.md: "${k}" is not a portable frontmatter field`);
   if (text.split('\n').length > 500) problems.push(`skills/${s}/SKILL.md: over 500 lines`);
+  if (!text.includes(STOP_LINE)) problems.push(`skills/${s}/SKILL.md: no line telling an agent that can't run commands to stop ("${STOP_LINE}")`);
   for (const link of text.matchAll(/\]\(((?:references|scripts)\/[^)#]+)\)/g)) {
     if (!fs.existsSync(path.join(skillsDir, s, link[1]))) problems.push(`skills/${s}/SKILL.md: broken link ${link[1]}`);
   }
