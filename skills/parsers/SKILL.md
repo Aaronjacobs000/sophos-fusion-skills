@@ -42,7 +42,7 @@ Keep the parser folder outside any repository: its `samples.log` holds the maske
 
 ### 1. Scaffold
 
-`scaffold` runs the library's generator on the masked lines. It writes a standalone parser, or a parent plus one child per event type when event types go to different schemas, in the library's layout: `meta.json`, `<NAME>.parser.txt`, `samples.log`, `expected.json`. Pass `--schema scwx.auth` (or another) to force a standalone parser's schema.
+`scaffold` runs the library's generator on the masked lines. It writes a standalone parser, or a parent plus one child per event type when event types go to different schemas, in the library's layout: `meta.json`, `<NAME>.parser.txt`, `samples.log`, `expected.json`. Pass `--schema scwx.auth` (or another) to force a standalone parser's schema. When the person wants one parser for every line, such as CEF alerts that all belong in `scwx.nids`, add `--standalone`: `--schema scwx.nids --standalone` writes one standalone parser in that schema even when the event types would split.
 
 ### 2. Edit and check
 

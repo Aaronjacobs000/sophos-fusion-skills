@@ -388,4 +388,37 @@ describe('scaffold', () => {
     const raw = runScript(SCRIPT, ['scaffold', '--samples', path.join(dir, 'raw.log'), '--vendor', 'Acme', '--product', 'X', '--out', path.join(dir, 'x'), '--quiet']);
     assert.equal(raw.status, 2);
   });
+
+  test('--standalone writes one standalone parser in the --schema schema, where --schema alone writes a parent and children', () => {
+    const dir = tempDir();
+    const samples = path.join(dir, 'masked.log');
+    fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', 'parsers', 'acme-raw.log'), samples);
+    const scaffold = (out, extra) => runScript(SCRIPT, ['scaffold', '--samples', samples, '--vendor', 'Acme', '--product', 'EdgeWall', '--out', path.join(dir, out), '--schema', 'scwx.nids', ...extra, '--quiet']);
+    const split = scaffold('split', []);
+    assert.equal(split.status, 0, split.stdout + split.stderr);
+    assert.ok(split.json.parsers.some((p) => p.role === 'parent') && split.json.parsers.some((p) => p.role === 'child'), 'the event types go to different schemas, so a parent and children');
+    const one = scaffold('one', ['--standalone']);
+    assert.equal(one.status, 0, one.stdout + one.stderr);
+    assert.deepEqual(one.json.parsers, [{ name: 'ACME_EDGEWALL_CEF_STANDALONE_NIDS', role: 'standalone', parent: null, schema: 'scwx.nids' }]);
+    const meta = JSON.parse(fs.readFileSync(path.join(dir, 'one', 'meta.json'), 'utf8'));
+    assert.deepEqual(meta.parsers.map((p) => [p.name, p.role, p.schema]), [['ACME_EDGEWALL_CEF_STANDALONE_NIDS', 'standalone', 'scwx.nids']]);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'one')).filter((f) => f.endsWith('.parser.txt')), ['ACME_EDGEWALL_CEF_STANDALONE_NIDS.parser.txt']);
+    assert.match(fs.readFileSync(path.join(dir, 'one', 'ACME_EDGEWALL_CEF_STANDALONE_NIDS.parser.txt'), 'utf8'), /^!SCHEMA=scwx\.nids$/m);
+    const check = runScript(SCRIPT, ['check', path.join(dir, 'one'), '--quiet']);
+    assert.equal(check.json.errors, 0, JSON.stringify(check.json.problems));
+    assert.deepEqual(check.json.summary.bySchema, { 'scwx.nids': 4 });
+    assert.ok(check.json.lines.every((l) => l.parser === 'ACME_EDGEWALL_CEF_STANDALONE_NIDS'));
+  });
+
+  test('--standalone needs a schema, and not scwx.generic', () => {
+    const dir = tempDir();
+    const samples = path.join(dir, 'masked.log');
+    fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', 'parsers', 'acme-raw.log'), samples);
+    const none = runScript(SCRIPT, ['scaffold', '--samples', samples, '--vendor', 'Acme', '--product', 'EdgeWall', '--out', path.join(dir, 'a'), '--standalone', '--quiet']);
+    assert.equal(none.status, 2);
+    assert.match(none.json.error.message, /--standalone needs --schema/);
+    const generic = runScript(SCRIPT, ['scaffold', '--samples', samples, '--vendor', 'Acme', '--product', 'EdgeWall', '--out', path.join(dir, 'b'), '--schema', 'scwx.generic', '--standalone', '--quiet']);
+    assert.equal(generic.status, 2);
+    assert.ok(!fs.existsSync(path.join(dir, 'a')) && !fs.existsSync(path.join(dir, 'b')));
+  });
 });

@@ -153,19 +153,24 @@ record's original_data the same way.`,
         product: { type: 'string', required: true, help: 'Product name, for example "Firewall"' },
         out: { type: 'string', required: true, help: 'The parser folder to write' },
         schema: { type: 'string', help: 'Schema for a standalone parser, for example scwx.auth (default: the generator picks)' },
+        standalone: { type: 'boolean', help: 'One standalone parser for every line, in the --schema schema, instead of a parent and children' },
       },
       run: async (ctx, args) => {
         if (path.basename(args.samples) === 'raw.log') throw new UsageError('Give the masked copy (masked.log), not raw.log.');
         if (args.schema && !SCHEMA_IDS.includes(args.schema)) throw new UsageError(`--schema must be one of ${SCHEMA_IDS.join(', ')}.`);
+        if (args.standalone && (!args.schema || args.schema === GENERIC)) throw new UsageError(`--standalone needs --schema with the one schema the parser writes, such as --schema scwx.nids${args.schema ? `, not ${GENERIC}` : ''}.`);
         const out = path.resolve(args.out);
         if (fs.existsSync(path.join(out, 'meta.json'))) throw new UsageError(`${args.out} already has a meta.json. Pick a new folder.`);
         assertPrivatePath(out, 'The parser folder (its samples.log holds your masked lines)');
         const lines = sampleLines(readSampleFile(args.samples));
         if (!lines.length) throw new UsageError(`${args.samples} has no lines.`);
         const analysis = analyse(lines);
-        const plan = buildPlan(analysis, { vendor: args.vendor, product: args.product }, args.schema ? { __single: args.schema } : {});
+        // The generator writes one standalone parser when every event type goes to the same schema.
+        const picks = args.schema ? { __single: args.schema, ...(args.standalone ? Object.fromEntries((analysis.types || []).map((t) => [t, args.schema])) : {}) } : {};
+        const plan = buildPlan(analysis, { vendor: args.vendor, product: args.product }, picks);
         if (args.schema) for (const u of plan.units) if (!u.schema || u.schema === GENERIC) u.schema = args.schema;
         const parsers = writeParsers(plan, lines);
+        if (args.standalone && (parsers.length !== 1 || parsers[0].role !== 'standalone')) throw new SfsError(`The generator wrote ${parsers.length} parsers, not one standalone parser. Nothing was written.`, { code: 'not_standalone' });
         const parentName = parsers.find((p) => p.role === 'parent')?.name;
         const meta = {
           vendor: args.vendor,
