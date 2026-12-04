@@ -5,6 +5,7 @@
 //   node tools/live-smoke.mjs --profile lab --level read --roundtrip --yes
 //   node tools/live-smoke.mjs --profile lab --level full --yes
 //   node tools/live-smoke.mjs --profile lab --suite parsers|rules [--level full --yes]
+//   node tools/live-smoke.mjs --profile lab --suite parsers --level full --yes --ingest
 //
 // read:      self-test, catalog reads, tenant DSL check of every example, CEL cases. No writes.
 // roundtrip: adds one test-copy import, export-and-diff, and rollback.
@@ -15,7 +16,12 @@
 // --suite parsers: the OpenCanary parsers' tenant check (read); install, read back, enable,
 //            disable and rollback (full). --suite rules: the OpenCanary rules' checks, tenant
 //            check and search test (read); install off, enable and disable one rule, the case
-//            rule in Test state, and rollback (full). Neither sends ingest.
+//            rule in Test state, and rollback (full). Neither sends ingest unless asked.
+// --ingest:  opt-in, with --suite parsers --level full. While the parsers are on, it posts the
+//            example's synthetic samples.log, dated yesterday, to a test HTTP Ingest
+//            integration, then runs verify-ingest on the records. The integration URL and
+//            key come from SOPHOS_FUSION_INGEST_URL and SOPHOS_FUSION_INGEST_KEY; the key
+//            is never printed.
 //
 // Only a profile marked test is accepted. Writes need --yes. It drives the real
 // CLI scripts, so it tests what the skills run.
@@ -26,6 +32,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { selectProfile } from '../lib/profiles.mjs';
+import { ingestTarget, redateLines, sendLines } from '../lib/ingest.mjs';
+import { loadParserFolder, emulate } from '../lib/parsers.mjs';
+import { redactText } from '../lib/redact.mjs';
+import { sleep } from '../lib/retry.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const S = (skill, script) => path.join(ROOT, 'skills', skill, 'scripts', script);
@@ -40,6 +50,10 @@ const EX = (p) => path.join(ROOT, 'examples', p);
 const PARSER = S('parsers', 'parser.mjs');
 const RULES = S('detection-rules', 'rules.mjs');
 const CASE_RULE = S('detection-rules', 'case-rule.mjs');
+// Parsers take lines about three minutes after they go on (2 minutes 50 seconds in the lab on
+// 22/11/2026), so the ingest step waits before it posts. Module constants sit above the first
+// await: the suites run before the end of this file is reached.
+const INGEST_SETTLE_MS = 200_000;
 
 const { values: args } = parseArgs({
   options: {
@@ -48,6 +62,7 @@ const { values: args } = parseArgs({
     level: { type: 'string', default: 'read' },
     suite: { type: 'string', default: 'playbooks' },
     roundtrip: { type: 'boolean' },
+    ingest: { type: 'boolean' },
     yes: { type: 'boolean' },
     out: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
@@ -55,16 +70,16 @@ const { values: args } = parseArgs({
 });
 
 if (args.help) {
-  process.stdout.write(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 22).map((l) => l.replace(/^\/\/ ?/, '')).join('\n') + '\n');
+  process.stdout.write(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 28).map((l) => l.replace(/^\/\/ ?/, '')).join('\n') + '\n');
   process.exit(0);
 }
 
 const steps = [];
 const common = [...(args.profile ? ['--profile', args.profile] : []), ...(args.tenant ? ['--tenant', args.tenant] : [])];
 
-function sh(script, argv, { write = false } = {}) {
+function sh(script, argv, { write = false, timeout = 600_000 } = {}) {
   const full = [script, ...argv, ...common, ...(write ? ['--yes'] : []), '--quiet'];
-  const r = spawnSync(process.execPath, full, { encoding: 'utf8', env: process.env, cwd: ROOT, timeout: 600_000 });
+  const r = spawnSync(process.execPath, full, { encoding: 'utf8', env: process.env, cwd: ROOT, timeout });
   let json = null;
   try {
     json = JSON.parse(r.stdout);
@@ -117,6 +132,19 @@ if (!['playbooks', 'parsers', 'rules'].includes(args.suite)) {
   process.stderr.write('--suite must be playbooks, parsers or rules.\n');
   process.exit(2);
 }
+let ingest = null;
+if (args.ingest) {
+  if (args.suite !== 'parsers' || args.level !== 'full') {
+    process.stderr.write('--ingest goes with --suite parsers --level full: the parsers must be on to take the lines.\n');
+    process.exit(2);
+  }
+  try {
+    ingest = ingestTarget(process.env);
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exit(2);
+  }
+}
 
 // ---------------------------------------------------------------- read level
 
@@ -128,7 +156,7 @@ if (!self.ok) {
 }
 
 if (args.suite !== 'playbooks') {
-  runSuite(args.suite);
+  await runSuite(args.suite);
   process.exit();
 }
 
@@ -224,7 +252,35 @@ function countsMatch(name, before, after) {
   steps.push({ step: name, operations: [], ok: Boolean(same) });
 }
 
-function runSuite(suite) {
+/** The verify-ingest window: the lines carry their own times, so it reaches back past the oldest. */
+function ingestEarliest(dir, lines) {
+  const times = emulate(loadParserFolder(dir), lines, { now: new Date().toISOString() }).map((r) => Number(r.normalized?.event_time_usec)).filter((n) => n > 0);
+  const oldest = times.length ? Math.min(...times) / 1000 : Date.now();
+  return `-${Math.ceil((Date.now() - oldest) / 86_400_000) + 2}d`;
+}
+
+async function ingestStep(pdir) {
+  process.stderr.write(`- waiting ${INGEST_SETTLE_MS / 1000} s for the parsers to take lines ... `);
+  await sleep(INGEST_SETTLE_MS);
+  process.stderr.write('ok\n');
+  process.stderr.write(`- post samples.log to HTTP Ingest (${ingest.host}) ... `);
+  // The example's lines carry fixed dates, which age out of Data Lake Search's 31-day window.
+  const { lines, shiftDays } = redateLines(loadParserFolder(pdir).samples);
+  let sent;
+  try {
+    sent = await sendLines(lines, ingest);
+  } catch (error) {
+    sent = { ok: false, error: redactText(error.message) };
+  }
+  const failed = sent.batches?.find((b) => !(b.status >= 200 && b.status <= 299));
+  steps.push({ step: 'post the synthetic lines to HTTP Ingest', operations: ['HTTP Ingest POST, text/plain, one line per record'], ok: sent.ok, host: ingest.host, shiftDays, lines: sent.lines ?? 0, requests: sent.requests ?? 0, statuses: (sent.batches || []).map((b) => b.status), ...(sent.ok ? {} : { error: sent.error || failed?.detail || `HTTP ${failed?.status ?? failed?.failure}` }) });
+  process.stderr.write(`${sent.ok ? 'ok' : 'FAILED'}\n`);
+  if (!sent.ok) return;
+  const v = step('verify-ingest on the posted lines', ['createSearch', 'search', 'searchResults'], PARSER, ['verify-ingest', pdir, '--earliest', ingestEarliest(pdir, lines), '--wait', '30m'], { timeout: 45 * 60_000 }, (j) => j.ok && j.missing.length === 0 && j.compared > 0);
+  Object.assign(steps[steps.length - 1], { records: v.json?.records ?? null, byParser: v.json?.byParser ?? null, compared: v.json?.compared ?? null, parserPathDiffers: v.json?.parserPathDiffers ?? null, differences: v.json?.differences ? Object.keys(v.json.differences) : null });
+}
+
+async function runSuite(suite) {
   const pdir = EX('parsers/opencanary');
   const rdir = EX('rules/opencanary-honeypot-activity');
   const cdir = EX('rules/opencanary-one-case-per-source-ip');
@@ -237,6 +293,10 @@ function runSuite(suite) {
     const inst = step('install the parsers, disabled', ['allParsers', 'createParser', 'parser (read back)', 'updateParser (code)'], PARSER, ['install', pdir, '--run-id', run], { write: true }, (j) => j.ok && j.installed.every((x) => x.readBack.code && x.readBack.disabled));
     const ids = (inst.json?.installed || []).map((x) => x.id);
     for (const id of ids) step(`enable parser ${id}`, ['parser', 'updateParser (disabled false)'], PARSER, ['enable', '--id', String(id)], { write: true }, (j) => j.ok && j.enabled === true);
+    if (ingest && ids.length && steps.every((s) => s.ok)) {
+      // A failure here is recorded, and the parsers still go off and roll back below.
+      await ingestStep(pdir).catch((error) => steps.push({ step: 'ingest', operations: [], ok: false, error: redactText(error.message) }));
+    }
     for (const id of ids.slice().reverse()) step(`disable parser ${id}`, ['allParsers', 'updateParser (disabled true)'], PARSER, ['disable', '--id', String(id)], { write: true }, (j) => j.ok && j.enabled === false);
     const rb = step('rollback', ['allParsers', 'updateParser', 'deleteParser'], LEDGER, ['rollback', '--run', run], { write: true }, (j) => j.ok && j.remaining === 0);
     const after = step('parser counts after', ['allParsers'], PARSER, ['counts']).json?.counts;

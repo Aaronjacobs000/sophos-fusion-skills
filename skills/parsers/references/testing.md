@@ -63,6 +63,8 @@ Masking is pattern-based. A user name inside free text (`msg=Bad password for js
 - A record whose path is the parent alone, where the emulator says parent then child, came in before the child was active. It is counted as `madeBeforeChildActive`, not as a difference.
 - `--source-where` counts the source's records still in generic, for lines the parsers didn't take yet.
 
-Data Lake Search's `earliest` bounds the event time, so a record whose line carries an old time sits outside a `-1h` window even when it arrived a minute ago. Widen `--earliest` for replayed or synthetic lines.
+Data Lake Search's `earliest` bounds the event time, so a record whose line carries an old time sits outside a `-1h` window even when it arrived a minute ago. Widen `--earliest` for replayed or synthetic lines, up to `-31d`: a longer search is refused ("MAX: 31 days", 05/12/2026).
+
+The skill never sends lines to HTTP Ingest. To test `verify-ingest` itself, `tools/live-smoke.mjs --suite parsers --level full --yes --ingest` posts the OpenCanary example's synthetic lines, with their dates moved to the day before, to a test integration while the parsers are on, then runs `verify-ingest` on them.
 
 The search reads at most 10,000 records (`capped` says when it hit that).
