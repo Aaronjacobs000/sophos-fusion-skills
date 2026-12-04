@@ -21,6 +21,9 @@ They also build custom parsers for Sophos NG-SIEM from your sample lines, and de
 
 The skills call the Sophos Fusion API through small Node scripts in this repository. There is no MCP server and nothing to install beyond Node 22.
 
+> [!NOTE]
+> The skills need an agent that can run commands on your computer, with this repository cloned and Node 22 or later installed. A chat agent that only has the GitHub link can read these pages but can't run the checks, so it guesses. The [setup guides](docs/setup/README.md) cover VS Code with GitHub Copilot, GitHub Copilot CLI, Claude Code, and others.
+
 ## Contents
 
 - [What you can ask for](#what-you-can-ask-for)
@@ -65,16 +68,19 @@ Ask it to deploy too, and it keeps going. It names the tenant and asks before ea
 
 ## Install
 
+Step-by-step [setup guides](docs/setup/README.md) for each assistant cover Windows and macOS, the first prompt, and how to confirm the checks really ran.
+
 | Assistant | Tested | Install |
 | --------- | ------ | ------- |
 | Claude Code | yes | `/plugin marketplace add Aaronjacobs000/sophos-fusion-skills`, then `/plugin install sophos-fusion-skills@sophos-fusion-skills` |
-| Codex | no | `codex plugin marketplace add Aaronjacobs000/sophos-fusion-skills`, then install from `/plugins`. Or link the skills (below) |
-| GitHub Copilot CLI | no | `copilot plugin install Aaronjacobs000/sophos-fusion-skills` |
-| Cursor | no | Clone into `~/.cursor/plugins/local/sophos-fusion-skills`, then run Developer: Reload Window |
-| Gemini CLI | no | Link the skills (below). `GEMINI.md` imports `AGENTS.md` |
+| Codex | no | `codex plugin marketplace add Aaronjacobs000/sophos-fusion-skills`, then `codex plugin add sophos-fusion-skills@sophos-fusion-skills` or install from `/plugins`. Or link the skills (below) |
+| VS Code with GitHub Copilot | no | Open the clone, or `/plugin marketplace add Aaronjacobs000/sophos-fusion-skills` in chat. See the [guide](docs/setup/vscode-copilot.md) |
+| GitHub Copilot CLI | no | `copilot plugin marketplace add Aaronjacobs000/sophos-fusion-skills`, then `copilot plugin install sophos-fusion-skills@sophos-fusion-skills` |
+| Cursor | no | Clone into `~/.cursor/plugins/local/sophos-fusion-skills` (a real folder, not a link), then run Developer: Reload Window |
+| Gemini CLI | no | `gemini skills link <path-to-clone>/skills`. `GEMINI.md` imports `AGENTS.md` |
 | Anything else | no | Point it at `AGENTS.md` and `skills/playbooks/SKILL.md` |
 
-Claude Code is the only assistant tested so far. The others follow each tool's published plugin or skills format, but nobody has run them yet. Reports are welcome.
+Claude Code is the only assistant tested end to end so far. For the others, each [setup guide](docs/setup/README.md) says which commands have been run. Reports are welcome.
 
 From a local clone:
 
@@ -285,6 +291,7 @@ The parsers and rules ran on the same XDR tenant on 22/11/2026: the OpenCanary t
 | PB12 `playbook not enabled` | Enable the instance first, with approval |
 | REAUTH_REQUIRED | Run a Generic Trigger twin instead |
 | Completed, outcome UNKNOWN | `run.mjs diagnose`; give the template an outcome that reads its steps |
+| The agent writes a template or parser but never runs a command | It can't run commands on your machine, or it's in a read-only mode. See the [setup guides](docs/setup/README.md) |
 
 ## Contributing and releases
 
