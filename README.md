@@ -266,7 +266,7 @@ node tools/check-manifests.mjs                           # manifests and skill f
 node tools/check-vendor.mjs                              # the vendored library files against their pinned hashes
 ```
 
-CI runs all four on Node 22 and 24, on Ubuntu, macOS, and Windows. A weekly job compares the vendored library files with the library's main branch and fails, with a file list, when they differ.
+CI runs all four on Node 22, 24, and 26, on Ubuntu, macOS, and Windows. A weekly job compares the vendored library files with the library's main branch and fails, with a file list, when they differ.
 
 `tools/live-smoke.mjs` runs against a real tenant on a profile marked `test`. It never runs in CI.
 
