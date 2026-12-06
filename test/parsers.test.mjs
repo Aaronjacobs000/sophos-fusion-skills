@@ -181,6 +181,15 @@ describe('tenant check (read-only)', () => {
     assert.ok(r.problems.some((p) => p.code === 'schema-data' && p.level === 'warning'), 'a schema the tenant has and the vendored data lacks is a warning');
   });
 
+  test('a child with no test confirm is skipped, and its lines still carry a differences list', async () => {
+    const r = await P.tenantCheck(fakeTenant(), { ...folder, testConfirms: {} });
+    assert.equal(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === 'test-confirm' && p.parser === CHILD.name));
+    const skipped = r.lines.filter((l) => l.skipped === 'no test confirm');
+    assert.ok(skipped.length > 0);
+    assert.ok(r.lines.every((l) => Array.isArray(l.differences)), 'the CLI maps every line\'s differences');
+  });
+
   test('a schema the tenant lacks is an error', async () => {
     const r = await P.tenantCheck(fakeTenant({ schemas: ['scwx.generic'] }), folder);
     assert.equal(r.ok, false);
