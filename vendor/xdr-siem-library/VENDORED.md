@@ -1,8 +1,8 @@
 # Vendored: Unofficial Sophos Fusion XDR and SIEM Library
 
 - Upstream: https://github.com/Aaronjacobs000/sophos-xdr-siem-library
-- Commit: f23b8a751bfd9894168a5ce1560cefd47bc00803
-- Synced: 2026-12-04
+- Commit: 08d55a66fc9a50afa8e9af5cbb2d59bb4e09d74b
+- Synced: 2026-12-07
 - License: MIT, see `LICENSE` in this folder. `ATTRIBUTIONS.md` credits gitleaks (MIT) for `studio/core/gitleaks-rule.js` and `studio/core/gitleaks.js`, and says where `studio/core/schema-data.js` comes from.
 - Files: every file in `studio/core`, and `studio/app/plan.js`, copied without changes. The scripts import them through `lib/xsl.mjs` only.
 - Why vendored: the parsers and detection-rules skills run the library's emulator, schema data, rule query reader and parser generator offline, with no `npm install` and no download at run time.
@@ -24,7 +24,7 @@ To update, run `node tools/sync-library.mjs <library clone> --sha <commit on mai
 | `studio/core/jsonpath.js` | `c271578590f9ed7f784ca9e33df56ecae79e9c030e09c59be20448c98f0706e6` |
 | `studio/core/language.js` | `111b189a9284fd62f8dbbe7e521c41e5803622080b563f6d16360e71e4030a70` |
 | `studio/core/library.js` | `f9913e561dc5d1410c9bdbd30d7975884b7168df6794a9a0a6890724063a4ffb` |
-| `studio/core/lint.js` | `3af22006cf3fc5dbcca04ac585790ee3249e85b7532cb92ec41796a033e892e0` |
+| `studio/core/lint.js` | `98824285382bd95ee928212eb453b9a4e360bcc849d65d913267c81a12e64e21` |
 | `studio/core/mapping.js` | `a3dbfcec561c60217c31a9e2b1d3139fd1694fce088129ccb7a27335648b1d68` |
 | `studio/core/normalize.js` | `356e59c2008265cd0e8a5cf249acacea3ac9fd0020c95b9a0389107b46d2eed6` |
 | `studio/core/notes.js` | `b57b9c389dee754ae5a718f63c7be70eecb18741c147e8705f148bd22840aac9` |

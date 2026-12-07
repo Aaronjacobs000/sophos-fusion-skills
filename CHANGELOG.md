@@ -4,6 +4,7 @@ All notable changes to this project are listed here. Versions follow semantic ve
 
 ## Unreleased
 
+- The vendored library is re-synced to commit 08d55a6. Its `!PARENT` lint warning now also names the API route: a `!PARENT` line saves when `createParser` sends `parentId` -1, as well as with Set Global Parent in Parser Script turned on in the console.
 - The vendored library is re-synced to commit f23b8a7. `scaffold` now reads a CEF value that holds an unescaped `=` from the line, so a scaffolded parser keeps it whole and gets no `cef-cut` warning; the warning now catches hand-written parsers that take `CEF()`'s value. On CEF lines the header Name maps to `message` and `cat` to `classification`.
 
 ## 0.3.0 (2026-12-05)
