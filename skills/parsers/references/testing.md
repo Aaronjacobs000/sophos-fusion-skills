@@ -67,4 +67,4 @@ Data Lake Search's `earliest` bounds the event time, so a record whose line carr
 
 The skill never sends lines to HTTP Ingest. To test `verify-ingest` itself, `tools/live-smoke.mjs --suite parsers --level full --yes --ingest` posts the OpenCanary example's synthetic lines, with their dates moved to the day before, to a test integration while the parsers are on, then runs `verify-ingest` on them.
 
-The search reads at most 10,000 records (`capped` says when it hit that).
+The search reads at most 10,000 records (`capped` says when it hit that). Sophos's search limits guide says 100,000 records per schema, but a search on 13/12/2026 still stopped at 10,000 of 45,194 matching records.

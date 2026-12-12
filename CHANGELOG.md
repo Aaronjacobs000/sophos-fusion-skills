@@ -4,6 +4,7 @@ All notable changes to this project are listed here. Versions follow semantic ve
 
 ## Unreleased
 
+- The Data Lake Search row cap stays at 10,000 after a re-test. Sophos's search limits and fair use guide (11/12/2026) says a search returns up to 100,000 records per schema, but on 13/12/2026 a 30-day search that matched 45,194 records by aggregate still paged to exactly 10,000 rows with a total of 10,000, and a second schema did the same. So a rule search-test that reaches 10,000 rows still counts as over the volume limit. `lib/search.mjs` and the parsers testing reference say both numbers.
 - The vendored library is re-synced to commit 08d55a6. Its `!PARENT` lint warning now also names the API route: a `!PARENT` line saves when `createParser` sends `parentId` -1, as well as with Set Global Parent in Parser Script turned on in the console.
 - The vendored library is re-synced to commit f23b8a7. `scaffold` now reads a CEF value that holds an unescaped `=` from the line, so a scaffolded parser keeps it whole and gets no `cef-cut` warning; the warning now catches hand-written parsers that take `CEF()`'s value. On CEF lines the header Name maps to `message` and `cat` to `classification`.
 
