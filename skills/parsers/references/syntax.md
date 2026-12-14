@@ -22,7 +22,7 @@ eventTimeUsec$ = DATETIME(t, "2006-01-02T15:04:05Z07:00")
 - Directives come first, one per line: `!SAMPLE`, `!CONFIRMWITH` (`PATTERN` or `EXPRESSION`), `!CONFIRMSTRING`, `!SCHEMA`, `!TRIMALLOFF`, `!SANITIZEALLOFF`, `!DISABLED`, `!IMPORT`, `!IMPORTONLY`, `!PARENT`.
 - `!SCHEMA` is one of the schema IDs: `scwx.generic`, `scwx.auth`, `scwx.antivirus`, `scwx.apicall`, `scwx.cloudaudit`, `scwx.dhcp`, `scwx.dnsquery`, `scwx.email`, `scwx.encrypt`, `scwx.filemod`, `scwx.http`, `scwx.managementevent`, `scwx.netflow`, `scwx.nids`, `scwx.process`, `scwx.registry`, `scwx.thirdpartyalert`. `parser.mjs check` refuses any other name, and `parser.mjs tenant-check` reads the tenant's own list.
 - Fields that end in `$` are schema fields (`targetUserName$`) or engine variables (`originalData$`). Other names are local variables.
-- A statement reads only variables set above it. The engine refuses a parser that reads a variable before any statement sets it, even in an IF branch it doesn't take.
+- A statement reads only variables set above it. A read of a variable no statement has set yet fails the event when the read runs ("variable does not exist: x"); a read in an IF branch that isn't taken doesn't, and the engine still saves the parser. Reading a field a record doesn't have yet (`r.y$` after only `r.x$ = "1"`) makes Run Test answer only "Internal system error" for the whole test.
 
 ## Confirm strings
 
