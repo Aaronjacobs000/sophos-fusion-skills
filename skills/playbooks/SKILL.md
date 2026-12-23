@@ -47,7 +47,7 @@ When the request covers several phases, run them in the order of the table. Each
 | validation (offline) | 0 errors. Warnings explained to the person |
 | validation (tenant) | 0 errors from the tenant check |
 | validation (CEL cases) | every case PASS |
-| deployment | import read back, export diff matches, instance read back disabled |
+| deployment | import read back, export diff matches, instance read back disabled with the connections that were sent |
 | execution | the run reached a final state and the diagnosis is understood |
 | parsers (offline) | `parser.mjs check` reports 0 errors |
 | parsers (tenant) | `tenant-check` ok, every line routed, every difference explained to the person |
