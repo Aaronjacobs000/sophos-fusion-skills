@@ -28,13 +28,15 @@ eventTimeUsec$ = DATETIME(t, "2006-01-02T15:04:05Z07:00")
 
 - `PATTERN`: an RE2 regex tested on the whole raw line. Don't anchor it with `^`: the docs don't say whether it runs before or after the syslog header is split off.
 - `EXPRESSION`: an expression over variables, for children: `eventType$=="alert"`. A child's confirm sees the variables its parent set.
-- Two parsers whose confirms match the same line make selection inconsistent, per the docs. `tenant-check` names built-in parsers that already take the lines.
+- Two parsers whose confirms match the same line make selection inconsistent, per the docs. The engine tries recently used parsers first, so one that takes a line keeps the lines like it. `tenant-check` fails when a parser already on the tenant reads your lines, unless yours is built under it.
 
 ## Parents and children
 
 - A parent recognizes every line from the source, sets shared variables and `$` fields, and stays on `scwx.generic`. Its children each take one event type to one schema.
-- A child is saved with the parent's ID (`parentId`). Children of a built-in parser need `!PARENT=` and the console's Set Global Parent option; these skills don't make them yet.
-- The tenant's test call takes one unsaved parser, so a child is tested flattened: the parent's statements, then the child's, under a PATTERN confirm from `test-confirms.json`.
+- A child is saved with the parent's ID (`parentId`).
+- A child of a parser built into Sophos Fusion names it on a `!PARENT=<name>` line, above `!CONFIRMWITH`. Its confirm is a PATTERN on the whole raw line. An EXPRESSION would read what the built-in set, and built-in code can't be read. It sets every field it needs itself.
+- Sophos's docs say a child can't have children. The lab allowed it on 23/12/2026, but `check` refuses it, since Sophos could enforce the rule at any time.
+- The tenant's test call takes one unsaved parser, so a child of your own parent is tested flattened: the parent's statements, then the child's, under a PATTERN confirm from `test-confirms.json`.
 
 ## Reading the line
 

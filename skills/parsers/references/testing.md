@@ -40,15 +40,30 @@ The PATTERN has to take exactly the lines the child takes, which `check` proves 
 
 `test-confirms.json` is local. It never goes to the tenant as saved code and never into a contribution.
 
+A child of a built-in parser runs as it is, with its `!PARENT` line. The engine finds the built-in and sends the line through both.
+
 ## Routing and retries
 
-Each line runs through the script the emulator says takes it. Lines the emulator gives to none of the folder's parsers run through each top-level parser, and must stay with none of them in the engine too.
+Each line runs through the script the emulator says takes it. When a built-in reads the line and the folder has a child under that built-in, it is that child. Lines the emulator gives to none of the folder's parsers run through each top-level parser, and must stay with none of them in the engine too.
 
-When the engine gives a line to another parser, the line runs again, up to `--retries` (3) more times, as the library's lab harness does: overlapping confirm strings make the engine's choice inconsistent.
+A line that another parser took doesn't run again, because that parser reads it on its own and a rerun only tosses the coin again. Up to 0.3.0 it did, so a parser that lost half the time could pass. `--retries` (3) covers the other cases: no parser took the line, an installed copy of this folder's own parser did, or one named with `--allow-competing` did.
 
-## Built-in claims
+## Parsers that compete
 
-`tenant-check` first runs `sampleParser` with no parser of ours, so only the tenant's own parsers run. Any line that leaves `Master` went to a built-in or existing parser. Say so and ask whether the person still wants a parser.
+`tenant-check` first runs `sampleParser` three times with no parser of ours, so only the tenant's own parsers run. A line that ends at parser X means X competes for it. The one exception is a parser of ours built directly under X. Being under a parser above X isn't enough: X is then beside ours and wins once it was used recently. In the lab on 23/12/2026, a parser under `Sshd_Master` took login lines 0 times in 40 when a built-in child of `Sshd_Master` had just read one.
+
+A deleted parser can keep showing in the engine for about five minutes (lab, 23/12/2026). Wait that long before you trust a check that names one.
+
+## The mixed test
+
+Lines sent on their own hide the problem, because no other parser was used just before them. `--neighbors <file>` sends one line that only the built-in reads, then one of yours, in the same call, for every line, five times (`--mixed-runs`). Yours must take every one of its lines every time.
+
+- Give the masked copy. Neighbor lines go to the tenant's engine like sample lines do, and never into the report.
+- A neighbor that your own parsers read, or that the built-in doesn't, proves nothing, so it isn't used. The report counts them. At most 100 are used.
+- `samples from-tenant --parser <name>` collects the raw lines of records that parser made, from every schema. It finds only what the tenant received in the time range (`--earliest`, up to `-31d`). Masking can change what the built-in makes of a line: in the lab on 23/12/2026, it still read 27 of 39 masked Okta lines the same way. The check uses only those.
+- With no file, the report says the test wasn't run. It isn't an error: a child under the built-in has no rival in the check above.
+
+No test here shows a live feed. How long the engine remembers the last parser across real traffic isn't known.
 
 ## Masking
 

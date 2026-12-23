@@ -46,6 +46,8 @@ Keep the parser folder outside any repository: its `samples.log` holds the maske
 
 `scaffold` runs the library's generator on the masked lines. It writes a standalone parser, or a parent plus one child per event type when event types go to different schemas, in the library's layout: `meta.json`, `<NAME>.parser.txt`, `samples.log`, `expected.json`. Pass `--schema scwx.auth` (or another) to force a standalone parser's schema. When the person wants one parser for every line, such as CEF alerts that all belong in `scwx.nids`, add `--standalone`: `--schema scwx.nids --standalone` writes one standalone parser in that schema even when the event types would split.
 
+If a parser built into Sophos Fusion already reads these lines, `tenant-check` says so and names it. Scaffold again with `--under <its name>`: see [When a built-in parser reads the lines](#when-a-built-in-parser-reads-the-lines).
+
 ### 2. Edit and check
 
 Edit the parsers with [syntax.md](references/syntax.md). `!SCHEMA` takes only the schema IDs listed there (network IDS and NDR alerts go to `scwx.nids`), and `check` refuses any other name. `check` lints them, runs every line in the emulator, and reports per line the parser path, the schema, the fields set, and enum fields by member name. `blocked 1` means NotBlocked on the HTTP schema, so read enums by name.
@@ -53,7 +55,7 @@ Edit the parsers with [syntax.md](references/syntax.md). `!SCHEMA` takes only th
 - A `cef-cut` warning means a CEF value holds an unescaped `=`, such as a request `GET /login?user=admin`, so `CEF()` cut it short and no field holds the whole value. Read that key from `originalData$` as [syntax.md](references/syntax.md) shows. Don't treat 0 errors as done while it stands.
 
 - `!SAMPLE=` lines must be lines of `samples.log`, so no unmasked line reaches the tenant's parser code.
-- Each child needs a line in `test-confirms.json`: a PATTERN regex (RE2) that matches exactly the lines the child takes. The tenant's test call runs one unsaved parser, so tenant-check runs each child flattened with its parent under that pattern. `check` proves the pattern picks the same lines as the child's own confirm.
+- Each child of a parent in the folder needs a line in `test-confirms.json`: a PATTERN regex (RE2) that matches exactly the lines the child takes. The tenant's test call runs one unsaved parser, so tenant-check runs each child flattened with its parent under that pattern. `check` proves the pattern picks the same lines as the child's own confirm.
 - `expected` rewrites `expected.json` from the emulator. Read the diff after.
 
 Gate: `check` reports 0 errors.
@@ -65,12 +67,15 @@ Gate: `check` reports 0 errors.
 - reads `parserSchemas`: a schema the tenant lacks is an error, one the vendored schema data lacks is a warning;
 - lists existing parsers, and name clashes with the folder's parsers or their `ZZTest_` copies;
 - runs `validateParser` on every script, children alone and flattened;
-- runs `sampleParser` with no parser of ours, to see whether a built-in parser takes the lines already. If one does, say so and stop unless the person wants a parser anyway;
-- runs every line through the script the emulator says takes it, and compares the engine's record with the emulator's field by field. A line another parser took runs again, up to `--retries` times.
+- runs `sampleParser` with no parser of ours, to see which of the tenant's own parsers read the lines. One that reads a line competes for it, and that fails the check unless your parser is built under it (`competes`);
+- runs every line through the script the emulator says takes it, and compares the engine's record with the emulator's field by field;
+- with `--neighbors`, runs each line right after one that only the built-in reads (the mixed test).
+
+It doesn't rerun a line that another parser took. That parser reads the line on its own, so a rerun only tosses the coin again.
 
 `--library <clone>` also names library entries that claim the lines in the emulator. `--show-values` prints the differing values; leave it off unless the person asks.
 
-Gate: `ok: true`, every line `routeOk`, and every entry under `differences` explained to the person. A pass is recorded, and `enable` needs one on the same code within 24 hours.
+Gate: `ok: true`, every line `routeOk`, and every entry under `differences` and `setByBuiltIn` explained to the person. If `mixed.needed` is true and `mixed.ran` is false, say that the mixed test wasn't run. A pass is recorded, and `enable` needs one on the same code within 24 hours.
 
 ### 4. Install, then enable
 
@@ -82,6 +87,13 @@ Gate: `ok: true`, every line `routeOk`, and every entry under `differences` expl
 - generic events continue;
 - Sophos detectors (IP and Domain Watchlist, DGA, and Sophos rules that match any sensor type on the schema) start running on the new records;
 - on a tenant Sophos MDR monitors, the MDR team works those detections, so tell them first.
+
+For a parser under a built-in, also tell them:
+
+- which lines move from the built-in to the new parser (`moves` in the tenant check), and what the built-in makes of them today;
+- lines the new parser doesn't match stay with the built-in;
+- fields the built-in sets can show on the new records (`setByBuiltIn`);
+- if Sophos renames or removes the built-in, expect the new parser to stop taking lines. Nobody has seen this happen, so it isn't proven.
 
 `enable` refuses a parser whose live code differs from the local file or from what install saved, one with no passing tenant-check on that code, and a child whose parent is still disabled. `disable` refuses a parent with enabled children.
 
@@ -95,11 +107,42 @@ Parsers take lines about three minutes after they go on (2 minutes 50 seconds in
 
 `--earliest` bounds the event time the parser set, not the ingest time. Lines that carry an old time of their own (a replay, or synthetic test lines) need a wider window, such as `--earliest -14d`.
 
+For a parser under a built-in, fields only the built-in sets are counted in `setByBuiltIn`, not as differences.
+
 Gate: records from every schema-writing parser, `parserPathDiffers: 0`, and no unexplained `differences`.
+
+## When a built-in parser reads the lines
+
+Sophos Fusion [tries recently used parsers first](https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Integrations/CustomParsers/). So once a built-in parser takes one line, it keeps taking every line it matches, and a parser of yours beside it loses them. In the lab on 23/12/2026, top-level parsers for four sources took 11 to 24 of 40 lines sent on their own, and 0 of 40 sent right after a line only the built-in reads. As children of that built-in, they took 40 of 40 both ways.
+
+When `tenant-check` reports `competes`:
+
+1. Build under the parser it names. A parser above that one isn't enough: yours would then sit beside it and still lose.
+
+   ```bash
+   node $PS scaffold --samples <workspace>/masked.log --vendor Acme --product EdgeWall --under F5_LTM --out ~/parsers/acme-edgewall-f5
+   ```
+
+   Each parser becomes a child with `"role": "child"` and `"parent": "F5_LTM"` in `meta.json`, a `!PARENT=F5_LTM` line, and its own PATTERN confirm. It needs no parent of yours and no line in `test-confirms.json`. To move a folder you have already edited, make those changes by hand and put the old parent's statements in each child. `check` refuses a folder where `meta.json` and the `!PARENT` line disagree.
+2. If scaffold lists `confirmsToWrite`, write those `!CONFIRMSTRING` lines. Each one names the source and picks only the lines `expected.json` gives that parser. A wide pattern takes lines from the built-in for the whole tenant.
+3. Get lines the built-in reads and yours don't, then run the mixed test. `samples from-tenant --parser` takes them from records that built-in made, masked like any other sample. If the tenant has none, ask the person for a file, and add it with `samples add`. Don't write log lines yourself.
+
+   ```bash
+   node $PS samples from-tenant --parser F5_LTM --earliest -7d
+   node $PS tenant-check ~/parsers/acme-edgewall-f5 --neighbors <workspace>/masked.log
+   ```
+
+Some sources need more thought:
+
+- **The built-in reads only some of the lines.** Keep a parser of your own for the lines it doesn't read, and add a child under it for the ones it does. AWS Network Firewall is like this. `tenant-check` accepts a folder that has both.
+- **Several parsers take the lines.** Each one `tenant-check` names needs its own child. Wazuh alerts that quote an sshd line go to several built-in sshd parsers this way, and there is no clean fix. Say so.
+- **The one that competes is someone's custom parser.** Ask the person which should read the lines, and turn the other off.
+- **The person wants to go on anyway.** `--allow-competing <name>` turns that error into a warning. Use it only when they ask, and tell them some lines will go to the other parser. The report, the saved pass, and the `enable` prompt all show it.
 
 ## What this skill refuses
 
-- Changing a parser it didn't create: no edits to console-made parsers, no Override Global Parser, no children under built-in parsers (a later version).
+- Changing a parser it didn't create: no edits to console-made or built-in parsers, and no Override Global Parser. A child under a built-in is a new parser, and the built-in stays as it is.
+- Passing a parser that competes with another one for its lines, unless the person asks for that by name (`--allow-competing`).
 - Enabling a parser whose live code differs from the local file, or that has no passing tenant check for that code.
 - A sample workspace or parser folder inside a git work tree, unless git ignores the path.
 - Printing raw sample values, or putting sample lines in run parameters, the ledger, logs or issue text.
