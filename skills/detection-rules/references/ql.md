@@ -19,7 +19,9 @@ where sensor_type = 'OpenCanary'
 
 `=`, `!=`, `<`, `<=`, `>`, `>=`, `IN (...)`, `!IN (...)`, `CONTAINS`, `!CONTAINS`, `MATCHES` (a glob with `*` and `?`), `!MATCHES`, `MATCHES_REGEX`, `!MATCHES_REGEX`, `IS NULL`, `IS NOT NULL`. Operators and values are case-insensitive.
 
-- `'...'` strings are taken as written. `e'...'` strings read backslash escapes, the only way to put a quote in one.
+- `'...'` strings are taken as written, backslashes included. In Data Lake Search on 23/12/2026, `'Windows\System32'` found the paths that hold it and `'Windows\\System32'` found none.
+- A quote needs an `e'...'` string, which reads backslash escapes: `e'it\'s'`. `'it\'s'` is a syntax error (23/12/2026).
+- On the same day, a search with an `e'...'` string ran only when the quote was the last character. So run a search with your own string before you rely on it. A live rule and a case rule filter with a quote aren't measured.
 - `NOT IN` is a syntax error. Write `!IN`.
 - A field missing from the event matches `!=` (lab, 20/11/2026), in Data Lake Search and in a live rule.
 
