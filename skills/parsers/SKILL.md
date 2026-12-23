@@ -136,6 +136,7 @@ Some sources need more thought:
 
 - **The built-in reads only some of the lines.** Keep a parser of your own for the lines it doesn't read, and add a child under it for the ones it does. AWS Network Firewall is like this. `tenant-check` accepts a folder that has both.
 - **Several parsers take the lines.** Each one `tenant-check` names needs its own child. Wazuh alerts that quote an sshd line go to several built-in sshd parsers this way, and there is no clean fix. Say so.
+- **The built-in it names is itself a child of another one,** as `Sshd_Auth` is of `Sshd_Master`. Sophos's docs say a child can't have children. The lab allowed it on 23/12/2026, but Sophos could start enforcing the rule, so tell the person.
 - **The one that competes is someone's custom parser.** Ask the person which should read the lines, and turn the other off.
 - **The person wants to go on anyway.** `--allow-competing <name>` turns that error into a warning. Use it only when they ask, and tell them some lines will go to the other parser. The report, the saved pass, and the `enable` prompt all show it.
 
