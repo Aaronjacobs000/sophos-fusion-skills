@@ -66,6 +66,8 @@ node $D/deploy.mjs publish --template <name> --version <x.y.z> --yes
 
 An enabled instance runs whenever its trigger fires. Ask separately, and say what will trigger it. A Generic Trigger instance only runs when someone starts it or a schedule fires, so enabling one for a test run is low risk. Imports already publish their version; `publish` is for drafts.
 
+The console doesn't create an instance disabled, as these scripts do. A playbook a person sets up by hand in the console is on as soon as it's saved: Sophos's help says [new playbooks are enabled by default](https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Automations/Playbooks/ConfiguredPlaybooks/), and the lab saw the same on 23/12/2026. Unless `dry_run` is on, it acts from that moment. Say so when the person will do the setup in the console.
+
 ## Changing objects that already existed
 
 The scripts change and delete only objects in the ledger. To change something that was on the tenant before (an instance the person built in the console), the person must ask for that object by name; then add `--allow-existing`.

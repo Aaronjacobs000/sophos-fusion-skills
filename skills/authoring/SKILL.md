@@ -87,3 +87,5 @@ Every expression that decides something (the trigger filter, each condition, eac
 ## 6. Hand over
 
 Pass the template and cases file to the `validation` skill. Fix what it finds and run it again until it passes.
+
+If the person will import the template in the console themselves, tell them the playbook is on as soon as they save it. Sophos's help says [new playbooks are enabled by default](https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Automations/Playbooks/ConfiguredPlaybooks/), and the lab saw the same on 23/12/2026. Unless `dry_run` is on, it acts from that moment, so they settle the trigger, the filter, and `dry_run` before they save. The deployment scripts create it disabled instead.
