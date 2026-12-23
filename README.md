@@ -8,7 +8,7 @@
 
 # Sophos Fusion Skills
 
-[![Version](https://img.shields.io/badge/version-0.3.0-2f6fd6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.4.0-2f6fd6)](CHANGELOG.md)
 [![CI](https://github.com/Aaronjacobs000/sophos-fusion-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/Aaronjacobs000/sophos-fusion-skills/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
@@ -211,7 +211,8 @@ Read these before you rely on the skills.
 - Fusion's own validator misses things. It only warns about syntax errors and undeclared references, and it lets through unknown action names, reads of skipped tasks, and reads of later tasks. The offline rules and the tenant check catch these, but not every runtime failure.
 - A case Update event is the only platform trigger tested live. Closing a test case ran the Closed case detection note example once and added one comment. Test any other event on a test case before you rely on it.
 - The parser and custom rule APIs are undocumented too, and `createParser` saves the console's template instead of the code sent, so install sends the code again and reads it back. The library's emulator is a reading of the docs, not the Sophos engine, so the tenant check compares the two on every line and the engine wins.
-- No children under built-in parsers, no Override Global Parser, no suppression, threshold, or IOC-only rules, and no partner-level case rules in this version. Lines that reached the tenant before a parser went on stay as they were.
+- A parser beside a built-in one that reads the same lines loses them once the built-in has taken a line, so the tenant check fails it and says which parser to build under. The checks run in Sophos's test call, not on a live feed. If Sophos renames a built-in parser, expect parsers under it to stop taking lines.
+- No Override Global Parser, no suppression, threshold, or IOC-only rules, and no partner-level case rules in this version. Lines that reached the tenant before a parser went on stay as they were.
 - Only Sophos may set some fields. Templates with `isProactiveResponse: true`, or the MDR and visibility flags, fail to import on a customer tenant. The validator flags them.
 
 ## Run the scripts by hand
@@ -281,6 +282,8 @@ What has been run so far: the full cycle on an XDR test tenant in eu02, and the 
 The parsers and rules ran on the same XDR tenant on 22/11/2026: the OpenCanary tenant check matched the emulator on all 48 lines, the parsers installed off, went on, and normalized synthetic lines sent through a test HTTP Ingest integration with no field differences, the four rules installed off, search-tested in agreement with Data Lake, went on and each fired, and the case rule logged in Test state for a Medium detection. Both `--suite` levels passed, and parser, rule, case rule, template, and integration lists matched the baseline afterward.
 
 The `--ingest` step ran on an MDR test tenant on 05/12/2026: 48 lines in one request, and `verify-ingest` read 46 records back from Data Lake, all from the child parser, with no path or field differences. Parser counts matched before and after.
+
+The checks for parsers under a built-in ran on the XDR tenant on 23/12/2026. Three sets of parsers that sit beside a built-in failed the tenant check in 15 of 15 runs, and it named the right built-in each time. Five library entries with parsers under a built-in passed, alone and in the mixed test, and so did the OpenCanary example. Two parsers were installed under a built-in, turned on for 20 seconds, turned off, and rolled back, and the parser list matched afterward. No logs were sent to them.
 
 ## Troubleshooting
 
