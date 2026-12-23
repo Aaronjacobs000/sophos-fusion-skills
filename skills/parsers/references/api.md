@@ -11,7 +11,7 @@ All calls go to the Sophos Fusion GraphQL endpoint (`https://api.taegis.sophos.c
 | `parserSchemas` | schemas the tenant takes | 18 on 22/11/2026, including `xdr.findings.detectionfinding`. |
 | `validateParser(unvalidatedParser: {code, parentId, name})` | syntax in the real engine | Answers `{ok, message}`; the message names the line and column. Saves nothing. |
 | `sampleParser(messages, parser, runDisabled)` | run lines in the real engine | Saves nothing ("Testing does not save the script", per the docs). `results { schema extractors errors fields variables }`, with `fields` as `[{destination, value}]` and enums as numbers. |
-| `createSearch`, `search`, `searchResults` | Data Lake Search | `createSearch` is a mutation that changes no configuration: no `--yes`, and never resent after a 5xx. A search over two schemas (`from generic, thirdparty`) returned only the columns they share (22/11/2026), so `verify-ingest` searches each schema on its own. `earliest` bounds the event time, not the ingest time. |
+| `createSearch`, `search`, `searchResults` | Data Lake Search | `createSearch` is a mutation that changes no configuration: no `--yes`, and never resent after a 5xx. A search over two schemas (`from generic, thirdparty`) returned only the columns they share (22/11/2026), so `verify-ingest` searches each schema on its own. The shared columns include `original_data` and `normalizer_revision`, so `samples from-tenant --parser` searches all 17 at once (23/12/2026). `earliest` bounds the event time, not the ingest time. |
 
 Measured on 22/11/2026:
 
@@ -19,6 +19,11 @@ Measured on 22/11/2026:
 - `sampleParser` and `validateParser` with the `parentId` of a saved, disabled parent answer "tenant parser parent invalid for merge ... parent ... not found", with `runDisabled` true or false. Children are tested flattened. With `runDisabled: true` and no parser sent, the saved, disabled parent didn't run either.
 - `validateParser` passes a child's code on its own (`parentId` 0).
 - The engine's extractors read `Master -> <name>`, with the name sent in the unsaved parser.
+
+Measured on 23/12/2026, for a parser with a `!PARENT` line that names a built-in:
+
+- `sampleParser` and `validateParser` take it with `parentId` 0 or -1, and the extractors read `Master -> <built-in> -> <name>`.
+- A name that is no parser on the tenant fails both: "tenant parser parent invalid for merge ... parent ... not found".
 
 ## Writes
 
@@ -28,6 +33,7 @@ Measured on 22/11/2026:
 | `updateParser(id:, updatedParser:)` | `{code}` or `{disabled}` | Install sends the code this way while the parser is disabled, then reads it back. |
 | `deleteParser(id:)` | | Deleted parsers can't be recovered. |
 
+- A parser with a `!PARENT` line needs `parentId` -1. With 0, `createParser` answers "code contains restricted syntax: !PARENT". It saves the template here too. `updateParser` with `{code}` alone then saves the code, and the parser reads back with `parentId` -1 (23/12/2026). A `parentId` of -1 names no parser: the `!PARENT` line does.
 - The read type has no schema, type or format fields, so read-back compares name, `parentId`, `disabled` and the code, which carries `!SCHEMA`.
 - `format: "XML"` is refused ("Value XML does not exist in ParserFormatType enum", 22/11/2026). An XML source saves as `UNSTRUCTURED`, and its code saved the same way as any other: template first, then the code with `updateParser`.
 - `authzPermissions` has no parser object. The docs say Super Admins and Admins manage parsers, so the self-test reports whether `allParsers` reads.

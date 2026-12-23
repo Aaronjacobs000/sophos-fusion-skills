@@ -50,7 +50,7 @@ When the request covers several phases, run them in the order of the table. Each
 | deployment | import read back, export diff matches, instance read back disabled with the connections that were sent |
 | execution | the run reached a final state and the diagnosis is understood |
 | parsers (offline) | `parser.mjs check` reports 0 errors |
-| parsers (tenant) | `tenant-check` ok, every line routed, every difference explained to the person |
+| parsers (tenant) | `tenant-check` ok, every line routed, no other parser competing for them, every difference explained to the person. When a built-in reads the lines: the mixed test ran, or the person knows it didn't |
 | parsers (install) | each parser read back disabled with its code equal to the file |
 | parsers (ingest) | `verify-ingest` found records from every schema-writing parser, with no unexplained differences |
 | rules (offline) | `rules.mjs check` reports 0 errors and `tests.json` holds |
