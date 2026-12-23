@@ -15,11 +15,11 @@ import { MutationUnconfirmedError, SfsError, UsageError } from '../../../lib/err
 import { findRecorded, liveObjects, markObject, record, updateDetail } from '../../../lib/ledger.mjs';
 import { log } from '../../../lib/log.mjs';
 import { addToWorkspace, assertPrivatePath, maskText, readSampleFile, sampleLines } from '../../../lib/samples.mjs';
-import { durationMs, qlString, qlTime, searchRows } from '../../../lib/search.mjs';
+import { durationMs, qlTime, searchRows } from '../../../lib/search.mjs';
 import { contributeParser } from '../../../lib/contribute.mjs';
 import { pollUntil } from '../../../lib/fusion.mjs';
 import * as P from '../../../lib/parsers.mjs';
-import { analyse, buildPlan, expectedFrom, GENERIC, qlName, schemaFromQlName, SCHEMA_IDS, writeParsers } from '../../../lib/xsl.mjs';
+import { analyse, buildPlan, expectedFrom, GENERIC, qlName, qlString, schemaFromQlName, SCHEMA_IDS, writeParsers } from '../../../lib/xsl.mjs';
 
 const LIBRARY_FORMATS = new Set(['json', 'cef', 'leef', 'kv', 'syslog', 'csv', 'xml']);
 

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as C from '../lib/case-rules.mjs';
-import { loadRuleFolder, parsedRules, validateRuleEntry } from '../lib/detection-rules-check.mjs';
+import { loadRuleFolder, parsedRules, readCaseRuleYaml, validateRuleEntry } from '../lib/detection-rules-check.mjs';
 import { readLedger, record, startRun } from '../lib/ledger.mjs';
 import { setQuiet } from '../lib/log.mjs';
+import { parseQuery } from '../lib/xsl.mjs';
 import { authRules, FAKE, ROOT, runScript, tempDir } from './helpers/scenario.mjs';
 
 setQuiet(true);
@@ -62,6 +63,25 @@ describe('the case rule check', () => {
     assert.equal(t.rule.template_name, t.template.name);
     assert.match(t.rule.filter, /detector_id = 'app:event-filter-ql' and title in \('ZZ Test OpenCanary login with a planted credential', /);
     assert.ok(t.rule.group_by.every((g) => g.includes('ZZTest_opencanary_one_case_per_source_ip')));
+  });
+
+  test('a quote or a backslash in a rule name survives scaffold, the check, and the test copy', () => {
+    const rules = [{ name: "Admin's first login", severity: 'high' }, { name: 'Write to C:\\Windows\\Temp', severity: 'medium' }];
+    const names = rules.map((r) => r.name);
+    const s = C.scaffoldCaseRule({ name: 'acme_one_case_per_host', title: 'Acme, one case per host', rules, groupBy: 'host', templateName: 'acme_template', templateTitle: 'Acme' });
+    const filter = (text) => readCaseRuleYaml(text).rule.filter;
+    assert.ok(filter(s.text).endsWith("title in (e'Admin\\'s first login', 'Write to C:\\Windows\\Temp')"), filter(s.text));
+
+    const dir = tempDir();
+    fs.copyFileSync(path.join(CASE_DIR, 'meta.json'), path.join(dir, 'meta.json'));
+    fs.writeFileSync(path.join(dir, 'case-rule.yaml'), s.text);
+    const r = validateRuleEntry(loadRuleFolder(dir), { detection: { label: 'acme', rules } });
+    assert.equal(r.ok, true, JSON.stringify(r.problems));
+    assert.deepEqual(r.caseRule.titles, names);
+
+    const [detector, title] = parseQuery(C.makeTestCopy(s.text).rule.filter).where.items;
+    assert.equal(detector.value.value, 'app:event-filter-ql');
+    assert.deepEqual(title.values.map((v) => v.value), names.map((n) => `ZZ Test ${n}`));
   });
 });
 

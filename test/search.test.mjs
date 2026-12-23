@@ -1,6 +1,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { durationMs, qlString, qlTime, rowDay, searchRows, SearchFailedError } from '../lib/search.mjs';
+import { durationMs, qlTime, rowDay, searchRows, SearchFailedError } from '../lib/search.mjs';
+import { parseQuery, qlString } from '../lib/xsl.mjs';
 import { setSleep } from '../lib/retry.mjs';
 import { setQuiet } from '../lib/log.mjs';
 import { FusionClient } from '../lib/graphql.mjs';
@@ -73,7 +74,10 @@ describe('Data Lake Search', () => {
   });
 
   test('quotes values and writes time bounds', () => {
-    assert.equal(qlString("it's a \\ test"), "'it\\'s a \\\\ test'");
+    // A plain string is taken as written, so only a quote needs the e'...' form and its escapes.
+    assert.equal(qlString('C:\\Windows\\Temp'), "'C:\\Windows\\Temp'");
+    assert.equal(qlString("it's a \\ test"), "e'it\\'s a \\\\ test'");
+    for (const v of ['plain', 'C:\\Windows\\Temp', "it's", "it's a \\ test"]) assert.equal(parseQuery(`from auth where user = ${qlString(v)}`).where.value.value, v);
     assert.equal(qlTime({ earliest: '-7d' }), ' earliest=-7d');
     assert.equal(qlTime({ earliest: '2026-11-01T00:00:00Z', latest: 'now' }), " earliest='2026-11-01T00:00:00Z' latest=now");
     assert.equal(durationMs('-24h'), 86400e3);
