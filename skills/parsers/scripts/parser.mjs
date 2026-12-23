@@ -19,6 +19,7 @@ import { durationMs, qlTime, searchRows } from '../../../lib/search.mjs';
 import { contributeParser } from '../../../lib/contribute.mjs';
 import { pollUntil } from '../../../lib/fusion.mjs';
 import * as P from '../../../lib/parsers.mjs';
+import { draftsUnder } from '../../../lib/under-built-in.mjs';
 import { analyse, buildPlan, expectedFrom, GENERIC, qlName, qlString, schemaFromQlName, SCHEMA_IDS, writeParsers } from '../../../lib/xsl.mjs';
 
 const LIBRARY_FORMATS = new Set(['json', 'cef', 'leef', 'kv', 'syslog', 'csv', 'xml']);
@@ -28,7 +29,7 @@ function writeJson(file, value) {
 }
 
 function parserReport(folder) {
-  return folder.parsers.map((p) => ({ name: p.name, role: p.role, parent: p.parent, schema: p.schema }));
+  return folder.parsers.map((p) => ({ name: p.name, role: p.role, parent: p.parent, ...(P.builtInParent(folder, p) ? { parentIsBuiltIn: true } : {}), schema: p.schema }));
 }
 
 /** Install order: parents, then standalone parsers, then children. */
@@ -51,11 +52,35 @@ async function ownedParser(ctx, id) {
   return { entry, live };
 }
 
+/** Where a live parser sits: its parent's ID, or the built-in its !PARENT line names (true when the read has no code). */
+function parentOf(p) {
+  const under = Number(p.parentId) === P.BUILTIN_PARENT_ID;
+  return { parentId: under ? null : p.parentId || null, ...(under ? { underBuiltIn: P.parentLine(p.code ?? '') ?? true } : {}) };
+}
+
 const ENABLE_NOTE = 'Turning a parser on changes how matching lines are normalized, tenant-wide and at once. Generic events continue. Sophos detectors (IP and Domain Watchlist, DGA, and Sophos rules that match any sensor type on the schema) start running on the new records. On a tenant Sophos MDR monitors, the MDR team works those detections, so tell them first.';
+
+/** What a person has to know before a parser under a built-in goes on. */
+const underNote = (builtIn) => `It sits under ${builtIn}, which is built into Sophos Fusion. Lines its confirm string matches move from ${builtIn} to it, and every other line stays with ${builtIn}. Fields ${builtIn} sets can also show on its records. If Sophos renames or removes ${builtIn}, expect it to stop taking lines (not tested).`;
+
+/** The enable gate's text for a parser in the ledger: where it sits, and what its last passing check let through. */
+function enableText(id) {
+  const entry = findRecorded('parser', Number(id));
+  const pass = entry?.detail?.sha256 ? P.findParserPass(entry.tenantId, entry.detail.sha256) : null;
+  const under = entry?.detail?.builtInParent;
+  const rivals = pass?.allowedCompeting || [];
+  return [
+    `ENABLING parser ${id}. ${ENABLE_NOTE}`,
+    under ? underNote(under) : '',
+    rivals.length ? `Its tenant check passed only because --allow-competing was given for ${rivals.join(', ')}, so some of its lines will go there instead.` : '',
+    pass?.mixed && pass.mixed.needed && !pass.mixed.ran ? 'The mixed test was not run for it.' : '',
+  ].filter(Boolean).join(' ');
+}
 
 /** Creates one parser disabled, records it, and makes the live code equal the local file. */
 async function installOne(ctx, folder, p, { name, parentId, before }) {
   const target = await ctx.session.target();
+  const builtIn = P.builtInParent(folder, p);
   const input = { name, type: P.API_TYPES[p.role], format: P.apiFormat(folder.meta), schema: p.schema, code: p.text, parentId: parentId ?? 0, disabled: true, overrideGlobal: false };
   let created;
   try {
@@ -68,7 +93,7 @@ async function installOne(ctx, folder, p, { name, parentId, before }) {
     created = found.value;
   }
   if (!created?.id) throw new SfsError(`createParser answered without an ID. Nothing was recorded; check the tenant for ${name}.`, { code: 'no_id' });
-  const entry = record({ kind: 'parser', id: Number(created.id), name, tenantId: target.tenantId, profile: ctx.profile.name, parentId: parentId ? Number(parentId) : null, detail: { dir: folder.dir, localName: p.name, role: p.role, schema: p.schema, sha256: P.sha256(p.text) } }, { runId: ctx.args['run-id'], env: ctx.env });
+  const entry = record({ kind: 'parser', id: Number(created.id), name, tenantId: target.tenantId, profile: ctx.profile.name, parentId: parentId && !builtIn ? Number(parentId) : null, detail: { dir: folder.dir, localName: p.name, role: p.role, schema: p.schema, sha256: P.sha256(p.text), ...(builtIn ? { builtInParent: builtIn } : {}) } }, { runId: ctx.args['run-id'], env: ctx.env });
   const steps = [`created ${created.id} disabled`];
   // Wait until it reads at all, then look at the code: a parser that reads with other code won't change on its own.
   let back = await P.readParserUntil(ctx.client, created.id, () => true);
@@ -87,7 +112,21 @@ async function installOne(ctx, folder, p, { name, parentId, before }) {
   }
   const live = back.value;
   const readBack = { name: live.name === name, parentId: Number(live.parentId) === Number(parentId ?? 0), disabled: live.disabled === true, code: live.code === p.text };
-  return { id: Number(created.id), name, local: p.name, role: p.role, schema: p.schema, ledger: { runId: entry.runId, seq: entry.seq }, readBack, ok: Object.values(readBack).every(Boolean), steps };
+  return { id: Number(created.id), name, local: p.name, role: p.role, ...(builtIn ? { builtInParent: builtIn } : {}), schema: p.schema, ledger: { runId: entry.runId, seq: entry.seq }, readBack, ok: Object.values(readBack).every(Boolean), steps };
+}
+
+/** samples from-tenant --parser: the raw lines of records whose parser path names a parser. */
+async function fromParser(ctx, args, { max, schemas }) {
+  // One search over every schema: it returns only the columns they share, and these two are among them (lab, 23/12/2026).
+  const query = `from ${schemas.map(qlName).join(', ')} where normalizer_revision contains ${qlString(args.parser)}${args.where ? ` and (${args.where})` : ''}${qlTime({ earliest: args.earliest })}`;
+  const { rows, partial } = await searchRows(ctx.client, query, { max });
+  // CONTAINS also matches a longer name, so the path has to hold this one whole.
+  const made = rows.filter((r) => String(r.normalizer_revision || '').split(/\s*->\s*/).includes(args.parser) && typeof r.original_data === 'string' && r.original_data.trim());
+  if (!made.length) return { ok: false, query, records: rows.length, error: { code: 'no_records', message: `No record made by ${args.parser} was found since ${args.earliest}. Widen --earliest (up to -31d), or check the name.` } };
+  const foundIn = {};
+  for (const r of made) foundIn[r.schema_type ?? 'unknown'] = (foundIn[r.schema_type ?? 'unknown'] || 0) + 1;
+  const added = addToWorkspace(made.map((r) => r.original_data).join('\n'), { workspace: args.workspace, env: ctx.env, label: args.label ?? `made by ${args.parser}` });
+  return { query, records: made.length, partial, foundIn, ...added, next: `parser.mjs tenant-check <folder> --neighbors ${added.masked}` };
 }
 
 const SHOW_VALUES = { 'show-values': { type: 'boolean', help: 'Also print field values. They can hold customer data, so only when the user asks' } };
@@ -106,7 +145,8 @@ const spec = {
         raw: { type: 'boolean', help: 'add: keep the lines unmasked (the user opts out of masking)' },
         out: { type: 'string', help: 'mask: the file to write' },
         where: { type: 'string', help: 'from-tenant: the QL condition for the source\'s records, such as "sensor_type = \'Acme\'"' },
-        from: { type: 'string', default: 'generic', help: 'from-tenant: the schema to search (default generic)' },
+        parser: { type: 'string', help: 'from-tenant: records this parser made, by its name, such as F5_LTM. Use them as tenant-check --neighbors' },
+        from: { type: 'string', help: 'from-tenant: the schema to search (default generic, or every schema with --parser)' },
         earliest: { type: 'string', default: '-24h', help: 'from-tenant: how far back (default -24h)' },
         max: { type: 'string', default: '200', help: 'from-tenant: most lines to keep (default 200)' },
       },
@@ -114,7 +154,8 @@ const spec = {
 add copies the lines to a private workspace (folder 0700, files 0600) and writes a masked copy
 beside them. Read only masked.log. Nothing prints a sample value.
 mask masks a file on its own. from-tenant runs a Data Lake search (read-only) and saves each
-record's original_data the same way.`,
+record's original_data the same way. With --parser it takes the records a parser built into Sophos
+Fusion made, which is where the lines for the mixed test come from.`,
       run: async (ctx, args, [action, file]) => {
         if (action === 'add') {
           if (!file) throw new UsageError('samples add needs the file of sample lines.');
@@ -131,15 +172,17 @@ record's original_data the same way.`,
           return { out: args.out, lines: sampleLines(r.text).length, maskedValues: r.counts, warnings: r.warnings };
         }
         if (action === 'from-tenant') {
-          if (!args.where) throw new UsageError('samples from-tenant needs --where with the QL condition for the source.');
+          if (!args.where && !args.parser) throw new UsageError('samples from-tenant needs --where with the QL condition for the source, or --parser with the name of the parser that made the records.');
           const max = intArg(args.max, '--max', { min: 1, max: 1000 });
-          const schema = schemaFromQlName(args.from) || (SCHEMA_IDS.includes(args.from) ? args.from : null);
-          if (!schema) throw new UsageError(`--from ${args.from} is not a schema.`);
+          const from = args.from ?? 'generic';
+          const schema = schemaFromQlName(from) || (SCHEMA_IDS.includes(from) ? from : null);
+          if (!schema) throw new UsageError(`--from ${from} is not a schema.`);
+          if (args.parser) return fromParser(ctx, args, { max, schemas: args.from ? [schema] : SCHEMA_IDS });
           const text = `from ${qlName(schema)} where (${args.where})${qlTime({ earliest: args.earliest })}`;
           const res = await searchRows(ctx.client, text, { max });
           const lines = res.rows.map((r) => r.original_data).filter((x) => typeof x === 'string' && x.trim());
           if (!lines.length) return { ok: false, query: text, records: res.rows.length, error: { code: 'no_records', message: 'The search found no records with original_data. Check the condition and the time range.' } };
-          const added = addToWorkspace(lines.join('\n'), { workspace: args.workspace, env: ctx.env, label: args.label ?? `from-tenant ${args.from}` });
+          const added = addToWorkspace(lines.join('\n'), { workspace: args.workspace, env: ctx.env, label: args.label ?? `from-tenant ${from}` });
           return { query: text, records: res.rows.length, partial: res.partial, ...added, format: analyse(sampleLines(fs.readFileSync(added.masked, 'utf8'))).format };
         }
         throw new UsageError('samples takes add, mask or from-tenant.');
@@ -154,11 +197,13 @@ record's original_data the same way.`,
         out: { type: 'string', required: true, help: 'The parser folder to write' },
         schema: { type: 'string', help: 'Schema for a standalone parser, for example scwx.auth (default: the generator picks)' },
         standalone: { type: 'boolean', help: 'One standalone parser for every line, in the --schema schema, instead of a parent and children' },
+        under: { type: 'string', help: 'The parser built into Sophos Fusion that reads these lines today, such as F5_LTM: write each parser as a child of it' },
       },
       run: async (ctx, args) => {
         if (path.basename(args.samples) === 'raw.log') throw new UsageError('Give the masked copy (masked.log), not raw.log.');
         if (args.schema && !SCHEMA_IDS.includes(args.schema)) throw new UsageError(`--schema must be one of ${SCHEMA_IDS.join(', ')}.`);
         if (args.standalone && (!args.schema || args.schema === GENERIC)) throw new UsageError(`--standalone needs --schema with the one schema the parser writes, such as --schema scwx.nids${args.schema ? `, not ${GENERIC}` : ''}.`);
+        if (args.under !== undefined && !/^[\w.-]+$/.test(args.under)) throw new UsageError('--under takes the built-in parser\'s name as tenant-check prints it, such as F5_LTM.');
         const out = path.resolve(args.out);
         if (fs.existsSync(path.join(out, 'meta.json'))) throw new UsageError(`${args.out} already has a meta.json. Pick a new folder.`);
         assertPrivatePath(out, 'The parser folder (its samples.log holds your masked lines)');
@@ -169,16 +214,19 @@ record's original_data the same way.`,
         const picks = args.schema ? { __single: args.schema, ...(args.standalone ? Object.fromEntries((analysis.types || []).map((t) => [t, args.schema])) : {}) } : {};
         const plan = buildPlan(analysis, { vendor: args.vendor, product: args.product }, picks);
         if (args.schema) for (const u of plan.units) if (!u.schema || u.schema === GENERIC) u.schema = args.schema;
-        const parsers = writeParsers(plan, lines);
-        if (args.standalone && (parsers.length !== 1 || parsers[0].role !== 'standalone')) throw new SfsError(`The generator wrote ${parsers.length} parsers, not one standalone parser. Nothing was written.`, { code: 'not_standalone' });
-        const parentName = parsers.find((p) => p.role === 'parent')?.name;
+        const generated = writeParsers(plan, lines);
+        if (args.standalone && (generated.length !== 1 || generated[0].role !== 'standalone')) throw new SfsError(`The generator wrote ${generated.length} parsers, not one standalone parser. Nothing was written.`, { code: 'not_standalone' });
+        const referenceTime = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+        const drafts = args.under ? draftsUnder(args.under, generated, plan, lines, { now: referenceTime }) : null;
+        const parsers = drafts ? drafts.parsers : generated;
+        const parentName = args.under ?? parsers.find((p) => p.role === 'parent')?.name;
         const meta = {
           vendor: args.vendor,
           product: args.product,
           versions: [],
           format: LIBRARY_FORMATS.has(analysis.format) ? analysis.format : 'other',
           ship_method: 'syslog',
-          reference_time: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+          reference_time: referenceTime,
           parsers: parsers.map((p) => ({ name: p.name, file: `${p.name}.parser.txt`, role: p.role, ...(p.role === 'child' ? { parent: parentName } : {}), schema: p.schema })),
         };
         fs.mkdirSync(out, { recursive: true, mode: 0o700 });
@@ -186,15 +234,16 @@ record's original_data the same way.`,
         for (const p of parsers) fs.writeFileSync(path.join(out, `${p.name}.parser.txt`), p.text);
         fs.writeFileSync(path.join(out, 'samples.log'), `${lines.join('\n')}\n`, { mode: 0o600 });
         const folder = P.loadParserFolder(out);
-        const results = P.emulate(folder);
-        writeJson(path.join(out, 'expected.json'), expectedFrom(results));
-        const children = folder.parsers.filter((p) => p.role === 'child').map((p) => p.name);
+        writeJson(path.join(out, 'expected.json'), drafts ? drafts.expected : expectedFrom(P.emulate(folder)));
+        const children = folder.parsers.filter((p) => p.role === 'child' && !args.under).map((p) => p.name);
         return {
           folder: out,
           format: meta.format,
           parsers: parserReport(folder),
           notes: analysis.notes || [],
+          ...(drafts ? { confirmsToWrite: drafts.open } : {}),
           next: [
+            ...(drafts?.open.length ? [`Write the !CONFIRMSTRING of ${drafts.open.join(', ')}: a PATTERN that names the source and picks only the lines expected.json gives that parser. check refuses them until then.`] : []),
             `Edit the parsers with references/syntax.md, then: parser.mjs check ${args.out}`,
             ...(children.length ? [`Write test-confirms.json: a PATTERN regex for each child (${children.join(', ')}) that matches the lines it takes. check proves it.`] : []),
           ],
@@ -231,18 +280,33 @@ record's original_data the same way.`,
       options: {
         ...SHOW_VALUES,
         library: { type: 'string', help: 'A local clone of the library, to name entries that already claim these lines' },
-        retries: { type: 'string', default: '3', help: 'How many more times to run a line another parser took (default 3)' },
+        neighbors: { type: 'string', help: 'A masked file of lines the built-in parser reads and yours don\'t, for the mixed test' },
+        'mixed-runs': { type: 'string', default: '5', help: 'How many times the mixed test runs (default 5)' },
+        'allow-competing': { type: 'string', multiple: true, help: 'Go on although this parser competes for the lines (repeatable). Only when the person asks: it is reported and kept with the pass' },
+        retries: { type: 'string', default: '3', help: 'How many more times to run a line that no parser took, that an installed copy of this folder\'s parser took, or that one named with --allow-competing took (default 3)' },
       },
-      notes: 'Nothing is saved: validateParser and sampleParser are reads. A pass is recorded for enable, which needs one on the same code within 24 hours.',
+      notes: `
+Nothing is saved: validateParser and sampleParser are reads. A pass is recorded for enable, which
+needs one on the same code within 24 hours. A line that a parser of the tenant's own reads fails
+the check unless your parser is built under that one.`,
       run: async (ctx, args, [dir]) => {
         const folder = P.loadParserFolder(dir);
-        const r = await P.tenantCheck(ctx.client, folder, { retries: intArg(args.retries, '--retries', { min: 0, max: 10 }), library: args.library ?? null });
+        if (args.neighbors && path.basename(args.neighbors) === 'raw.log') throw new UsageError('Give --neighbors the masked copy (masked.log), not raw.log.');
+        const neighbors = args.neighbors ? sampleLines(readSampleFile(args.neighbors)) : null;
+        if (neighbors && !neighbors.length) throw new UsageError(`${args.neighbors} has no lines.`);
+        const r = await P.tenantCheck(ctx.client, folder, {
+          retries: intArg(args.retries, '--retries', { min: 0, max: 10 }),
+          library: args.library ?? null,
+          neighbors,
+          mixedRuns: intArg(args['mixed-runs'], '--mixed-runs', { min: 1, max: 20 }),
+          allowCompeting: args['allow-competing'] || [],
+        });
         const tenantId = await tenantOf(ctx);
         const scripts = Object.fromEntries(folder.parsers.map((p) => [p.name, P.sha256(p.text)]));
-        if (r.ok) P.savePass('parsers', { tenantId, folder: folder.dir, scripts }, ctx.env);
+        if (r.ok) P.savePass('parsers', { tenantId, folder: folder.dir, scripts, allowedCompeting: r.allowedCompeting, mixed: { needed: r.mixed.needed, ran: r.mixed.ran } }, ctx.env);
         for (const p of r.problems) log(`${p.level === 'error' ? 'ERROR' : 'warn '} ${p.message}`);
         const lines = r.lines.map((l) => ({ ...l, differences: args['show-values'] ? l.differences : l.differences.map((d) => `${d.path} (${d.kind})`) }));
-        return { ok: r.ok, tenant: await ctx.tenantSummary(), folder: folder.dir, errors: r.errors, warnings: r.warnings, problems: r.problems, schemas: r.schemas, existingParsers: r.existingParsers, clashes: r.clashes, validate: r.validate, builtIn: r.builtIn, library: r.library, differences: r.differences, lines, passRecorded: r.ok };
+        return { ok: r.ok, tenant: await ctx.tenantSummary(), folder: folder.dir, errors: r.errors, warnings: r.warnings, problems: r.problems, schemas: r.schemas, existingParsers: r.existingParsers, clashes: r.clashes, validate: r.validate, builtIn: r.builtIn, competing: r.competing, allowedCompeting: r.allowedCompeting, moves: r.moves, mixed: r.mixed, library: r.library, differences: r.differences, setByBuiltIn: r.setByBuiltIn, lines, passRecorded: r.ok };
       },
     },
     list: {
@@ -251,7 +315,7 @@ record's original_data the same way.`,
       run: async (ctx, args) => {
         const q = args.search?.toLowerCase();
         const all = (await P.listParsers(ctx.client)).filter((p) => !q || p.name.toLowerCase().includes(q));
-        return { count: all.length, items: all.map((p) => ({ id: p.id, name: p.name, parentId: p.parentId || null, disabled: p.disabled, overrideGlobal: p.overrideGlobal, inLedger: Boolean(findRecorded('parser', Number(p.id), ctx.env)) })) };
+        return { count: all.length, items: all.map((p) => ({ id: p.id, name: p.name, ...parentOf(p), disabled: p.disabled, overrideGlobal: p.overrideGlobal, inLedger: Boolean(findRecorded('parser', Number(p.id), ctx.env)) })) };
       },
     },
     show: {
@@ -260,7 +324,7 @@ record's original_data the same way.`,
       run: async (ctx, args) => {
         const p = await P.getParser(ctx.client, args.id).catch(() => null);
         if (!p) throw new SfsError(`No parser ${args.id} reads back. A deleted parser reads as an error, so check "parser.mjs list".`, { code: 'not_found' });
-        return { parser: { id: p.id, name: p.name, parentId: p.parentId || null, disabled: p.disabled, overrideGlobal: p.overrideGlobal, codeSha256: P.sha256(p.code), ...(args.code ? { code: p.code } : {}) }, inLedger: Boolean(findRecorded('parser', Number(p.id), ctx.env)) };
+        return { parser: { id: p.id, name: p.name, ...parentOf(p), disabled: p.disabled, overrideGlobal: p.overrideGlobal, codeSha256: P.sha256(p.code), ...(args.code ? { code: p.code } : {}) }, inLedger: Boolean(findRecorded('parser', Number(p.id), ctx.env)) };
       },
     },
     counts: {
@@ -294,7 +358,7 @@ record's original_data the same way.`,
         const ids = {};
         const installed = [];
         for (const p of installOrder(folder)) {
-          const parentId = p.role === 'child' ? ids[p.parent] : 0;
+          const parentId = P.builtInParent(folder, p) ? P.BUILTIN_PARENT_ID : p.role === 'child' ? ids[p.parent] : 0;
           if (p.role === 'child' && !parentId) throw new SfsError(`${p.name}: its parent ${p.parent} was not installed.`, { code: 'no_parent' });
           try {
             const r = await installOne(ctx, folder, p, { name: names[p.name], parentId, before });
@@ -304,14 +368,14 @@ record's original_data the same way.`,
             return { ok: false, installed, error: { code: error.code || 'failed', message: error.message }, next: installed.length ? 'Roll back what was installed: ledger.mjs rollback --yes' : null };
           }
         }
-        return { ok: installed.every((r) => r.ok), tenant: await ctx.tenantSummary(), installed, next: `Enable is its own step and approval: parser.mjs enable --id <id> --yes (parents first). ${ENABLE_NOTE}` };
+        return { ok: installed.every((r) => r.ok), tenant: await ctx.tenantSummary(), installed, next: `Enable is its own step and approval: parser.mjs enable --id <id> --yes (parents first). ${[ENABLE_NOTE, ...new Set(installed.filter((r) => r.builtInParent).map((r) => underNote(r.builtInParent)))].join(' ')}` };
       },
     },
     enable: {
       summary: 'Turn one parser on. Needs a passing tenant-check on the same code within 24 hours',
       write: true,
       options: { id: { type: 'string', required: true, help: 'Parser ID' } },
-      gateDescription: (args) => `ENABLING parser ${args.id}. ${ENABLE_NOTE}`,
+      gateDescription: (args) => enableText(args.id),
       run: async (ctx, args) => {
         const { entry, live } = await ownedParser(ctx, args.id);
         const liveSha = P.sha256(live.code);
@@ -322,7 +386,7 @@ record's original_data the same way.`,
         }
         const pass = P.findParserPass(await tenantOf(ctx), liveSha, { env: ctx.env });
         if (!pass) throw new UsageError(`No passing tenant-check on this code in the last 24 hours. Run parser.mjs tenant-check ${entry.detail?.dir || '<folder>'} first.`);
-        if (Number(live.parentId)) {
+        if (Number(live.parentId) > 0) {
           const parent = await P.getParser(ctx.client, live.parentId).catch(() => null);
           if (!parent || parent.disabled) throw new UsageError(`Parser ${args.id} is a child of ${live.parentId}, which is ${parent ? 'disabled' : 'not readable'}. Enable the parent first.`);
         }
@@ -330,7 +394,7 @@ record's original_data the same way.`,
         await P.updateParser(ctx.client, args.id, { disabled: false });
         const back = await P.readParserUntil(ctx.client, args.id, (x) => x.disabled === false);
         updateDetail(entry.runId, entry.seq, { enabledAt: new Date().toISOString() }, ctx.env);
-        return { ok: back.ok && back.value.code === live.code, id: Number(args.id), name: live.name, enabled: back.value?.disabled === false, codeUnchanged: back.value?.code === live.code, tenantCheckAt: pass.at, note: ENABLE_NOTE, next: `Confirm on real ingest: parser.mjs verify-ingest ${entry.detail?.dir || '<folder>'}` };
+        return { ok: back.ok && back.value.code === live.code, id: Number(args.id), name: live.name, enabled: back.value?.disabled === false, codeUnchanged: back.value?.code === live.code, tenantCheckAt: pass.at, ...(pass.allowedCompeting?.length ? { allowedCompeting: pass.allowedCompeting } : {}), note: [ENABLE_NOTE, entry.detail?.builtInParent ? underNote(entry.detail.builtInParent) : ''].filter(Boolean).join(' '), next: `Confirm on real ingest: parser.mjs verify-ingest ${entry.detail?.dir || '<folder>'}` };
       },
     },
     disable: {
@@ -363,9 +427,11 @@ record's original_data the same way.`,
         if (!local) throw new UsageError(`${dir} has no parser that matches ${live.name}.`);
         const offline = P.checkFolder(folder);
         if (offline.errors) return { ok: false, error: { code: 'check_failed', message: `${offline.errors} offline errors. Fix them first.` } };
+        const builtIn = P.builtInParent(folder, local);
+        if (Boolean(builtIn) !== (Number(live.parentId) === P.BUILTIN_PARENT_ID)) throw new UsageError(`Parser ${args.id} was installed ${builtIn ? 'on its own or under a parser of yours' : 'under a built-in parser'}, and ${dir} now puts it ${builtIn ? `under the built-in ${builtIn}` : 'somewhere else'}. New code can't move it. Roll it back and install again.`);
         await P.updateParser(ctx.client, args.id, { code: local.text });
         const back = await P.readParserUntil(ctx.client, args.id, (x) => x.code === local.text);
-        if (back.ok) updateDetail(entry.runId, entry.seq, { sha256: P.sha256(local.text), dir: folder.dir, localName: local.name }, ctx.env);
+        if (back.ok) updateDetail(entry.runId, entry.seq, { sha256: P.sha256(local.text), dir: folder.dir, localName: local.name, ...(builtIn ? { builtInParent: builtIn } : {}) }, ctx.env);
         return { ok: back.ok, id: Number(args.id), name: live.name, codeMatches: back.ok, disabled: back.value?.disabled ?? null, next: 'Run tenant-check on the folder again before enabling.' };
       },
     },
@@ -412,6 +478,8 @@ record's original_data the same way.`,
           await new Promise((r) => setTimeout(r, intArg(args.interval, '--interval', { min: 1, max: 600 }) * 1000));
         }
         const fields = {};
+        const setByBuiltIn = {};
+        const units = P.parserUnits(folder);
         let compared = 0;
         let routeDiffer = 0;
         let notYetActive = 0;
@@ -421,7 +489,10 @@ record's original_data the same way.`,
           const schema = schemaFromQlName(row.schema_type) || folder.parsers.find((p) => p.name === realPath[realPath.length - 1])?.schema || GENERIC;
           const usec = Number(row.ingest_time_usec);
           const now = usec > 0 ? new Date(Math.floor(usec / 1000)).toISOString() : undefined;
-          const [emu] = P.emulate(folder, [row.original_data], { now });
+          // Two of the folder's parsers can read the same line, one on its own and one under a built-in, so
+          // the record is compared with the one that made it.
+          const unit = units.find((u) => u.parsers.some((p) => p.name === realPath[realPath.length - 1]));
+          const [emu] = P.emulate(unit ? { ...folder, parsers: unit.parsers } : folder, [row.original_data], { now });
           const emuPath = (emu.extractor_path || '').split(' > ').filter(Boolean);
           if (emuPath.join('>') !== realPath.join('>')) {
             // A child takes lines a few minutes after it goes on, so a record its parent made alone is not a difference.
@@ -432,6 +503,10 @@ record's original_data the same way.`,
           const emuRecord = P.firstSchema(emu.schema) === schema ? emu.normalized : (emu.also || []).find((a) => a.schema === schema)?.normalized ?? null;
           compared++;
           for (const d of P.compareRecords(emuRecord, row, schema, { emulatorNowUsec: usec || null, engineIngestUsec: usec || null, schemaFieldsOnly: true })) {
+            if (unit?.under && d.kind === 'engineOnly') {
+              setByBuiltIn[d.path] = (setByBuiltIn[d.path] || 0) + 1;
+              continue;
+            }
             const k = `${d.path} (${d.kind})`;
             fields[k] ??= { count: 0, ...(args['show-values'] ? { example: { emulator: d.emulator, real: d.engine } } : {}) };
             fields[k].count++;
@@ -458,6 +533,7 @@ record's original_data the same way.`,
           parserPathDiffers: routeDiffer,
           madeBeforeChildActive: notYetActive,
           differences: fields,
+          ...(units.some((u) => u.under) ? { setByBuiltIn } : {}),
           ...(generic ? { generic } : {}),
           ...(missing.length ? { note: `No records yet from ${missing.join(', ')}. Normalization starts a few minutes after enable, and only for lines the source sends after that.` } : {}),
         };
