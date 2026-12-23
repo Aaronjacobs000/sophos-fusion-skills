@@ -88,6 +88,23 @@ describe('scaffold --under', () => {
     assert.ok(codes(check(out)).includes('lint:confirm-missing'));
   });
 
+  test("lines with *= in them, which Fusion won't save in a parser, leave !SAMPLE out and give confirms with [=]", () => {
+    const line = (type, more) => `<134>Oct 13 01:00:01 gw01 acmegw: {"event_type":"${type}","user":"user1","src_ip":"192.0.2.10","dest_ip":"198.51.100.7"${more}}`;
+    const { r, out } = scaffold(['--under', BUILTIN], [line('login*=ok', ''), line('flow', ',"src_port":50111,"dest_port":443,"note":"a*=b"'), line('flow', ',"src_port":50112,"dest_port":80,"note":"a*=b"')]);
+    assert.equal(r.status, 0, r.stdout);
+    assert.deepEqual(r.json.confirmsToWrite, []);
+    const { parsers } = P.loadParserFolder(out);
+    assert.equal(parsers.length, 2);
+    for (const p of parsers) {
+      assert.match(p.text, /^!PARENT=Acme_Builtin_Master\n!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=acmegw:/, 'no empty line where !SAMPLE would be');
+      assert.equal(p.text.match(/^# No !SAMPLE line: .*\n# Child of Acme_Builtin_Master/gm)?.length, 1, 'the header says why, once');
+      assert.equal(p.text.match(/No !SAMPLE line/g).length, 1);
+    }
+    assert.match(parsers[0].text, /^!CONFIRMSTRING=.*login\\\*\[=\]ok/m);
+    const c = check(out);
+    assert.equal(c.ok, true, JSON.stringify(c.problems));
+  });
+
   test('a confirm that picks another line is caught by expected.json', () => {
     const r = check(variant(({ script }) => script(AUTH, (t) => t.replace(/^!CONFIRMSTRING=.*$/m, '!CONFIRMSTRING=acmegw: device'))));
     assert.ok(codes(r).includes('expected'));
