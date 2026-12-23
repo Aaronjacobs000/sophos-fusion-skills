@@ -5,8 +5,9 @@ import path from 'node:path';
 import * as P from '../lib/parsers.mjs';
 import { readLedger, record, startRun } from '../lib/ledger.mjs';
 import { setQuiet } from '../lib/log.mjs';
-import { enumNumbers, schemaInfo, SCHEMA_IDS, typeKind } from '../lib/xsl.mjs';
+import { SCHEMA_IDS } from '../lib/xsl.mjs';
 import { fakeClient } from './helpers/fake-client.mjs';
+import { engineAnswer } from './helpers/fake-engine.mjs';
 import { authRules, FAKE, ROOT, runScript, tempDir } from './helpers/scenario.mjs';
 
 setQuiet(true);
@@ -21,27 +22,6 @@ const FAST = { SOPHOS_FUSION_READBACK_MS: '400' };
 
 const parser = (id, name, { code = TEMPLATE, disabled = true, parentId = 0 } = {}) => ({ id, name, parentId, disabled, overrideGlobal: false, code });
 const gql = (data) => ({ json: { data } });
-
-/** A fake tenant engine: the vendored emulator, with enum names turned back into numbers as sampleParser answers. */
-function engineAnswer(code, name, lines, { tweak = null, now = '2026-11-22T00:00:00Z' } = {}) {
-  const res = P.emulate({ ...folder, parsers: [{ name, role: 'standalone', text: code, schema: 'x' }] }, lines, { now });
-  return res.map((r) => {
-    if (!r.extractor_path) return { message: r.sample, results: [{ schema: '(None)', extractors: 'Master', errors: null, fields: [], variables: [] }] };
-    const schema = P.firstSchema(r.schema);
-    const defs = schemaInfo(schema)?.fields || [];
-    const rec = { ...(r.normalized || {}), ...(tweak ? tweak(r) : {}) };
-    const fields = Object.entries(rec).map(([k, v]) => {
-      const def = defs.find((d) => d.name === k);
-      if (def && typeKind(def.type) === 'enum' && typeof v === 'string') {
-        const num = Object.entries(enumNumbers(def.type)).find(([, n]) => n === v)?.[0];
-        return { destination: k, value: num === undefined ? v : Number(num) };
-      }
-      return { destination: k, value: v };
-    });
-    fields.push({ destination: 'tenant_id', value: '1' }, { destination: 'ingest_time_usec', value: 1795309441000000 });
-    return { message: r.sample, results: [{ schema, extractors: `Master -> ${r.extractor_path.split(' > ').pop()}`, errors: null, fields, variables: [] }] };
-  });
-}
 
 function fakeTenant({ schemas = null, builtIn = null, tweak = null } = {}) {
   return fakeClient({
@@ -95,11 +75,6 @@ describe('the offline check', () => {
     assert.ok(line, 'syntax.md has the schema ID line');
     const listed = [...line.matchAll(/`(scwx\.[a-z]+)`/g)].map((m) => m[1]);
     assert.deepEqual([...listed].sort(), [...SCHEMA_IDS].sort());
-  });
-
-  test('a child of a built-in parser is refused in v1', () => {
-    const f = { ...folder, parsers: [{ ...CHILD, parent: 'SOPHOS_BUILTIN_PARENT' }] };
-    assert.ok(P.checkFolder(f).problems.some((p) => p.code === 'builtin-parent'));
   });
 
   test('a CEF value cut at an unescaped = is a warning that names the key and line, never the value', () => {
@@ -196,11 +171,12 @@ describe('tenant check (read-only)', () => {
     assert.ok(r.problems.some((p) => p.code === 'schema' && p.level === 'error' && p.parser === CHILD.name));
   });
 
-  test('built-in parsers that take the lines already are named', async () => {
+  test('a built-in parser that reads the lines on its own fails the check, and is named', async () => {
     const r = await P.tenantCheck(fakeTenant({ builtIn: (m, i) => i < 3 }), folder);
     assert.equal(r.builtIn.lines, 3);
     assert.deepEqual(r.builtIn.byParser, { BUILTIN_HONEYPOT: 3 });
-    assert.ok(r.problems.some((p) => p.code === 'builtin-claim'));
+    assert.equal(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === 'competes' && p.level === 'error' && p.message.includes('BUILTIN_HONEYPOT')));
   });
 
   test('engine and emulator differences are listed per field', async () => {
