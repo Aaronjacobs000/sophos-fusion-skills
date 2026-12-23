@@ -1,7 +1,7 @@
 # Vendored: Unofficial Sophos Fusion XDR and SIEM Library
 
 - Upstream: https://github.com/Aaronjacobs000/sophos-xdr-siem-library
-- Commit: dbc0958687374e37474b15387a7aea4c66c233fe
+- Commit: 28b6b1e30affbc40ef274281271b3a97592813c8
 - Synced: 2026-12-23
 - License: MIT, see `LICENSE` in this folder. `ATTRIBUTIONS.md` credits gitleaks (MIT) for `studio/core/gitleaks-rule.js` and `studio/core/gitleaks.js`, and says where `studio/core/schema-data.js` comes from.
 - Files: every file in `studio/core`, and `studio/app/plan.js`, copied without changes. The scripts import them through `lib/xsl.mjs` only.
@@ -15,17 +15,17 @@ To update, run `node tools/sync-library.mjs <library clone> --sha <commit on mai
 | `studio/core/auth0-log-types.js` | `efbd284c99c2cdcaa6d3e123a77ce40a1970c86cd0925c8815f4c99397e647d9` |
 | `studio/core/detect.js` | `530b0a16475bcb2c53a48aa303b361c17e2e0e54ae485a758e314a49f5e399e4` |
 | `studio/core/engine.js` | `12f5c252e6588d9b383ecea00c12c29069133f385c6fc7027f9815c5a87e2209` |
-| `studio/core/formats.js` | `ef60544099537c4a7a019a5b846505e5db7fb66494960eac47286ebe4ded0399` |
+| `studio/core/formats.js` | `a18e51c87295b95905ab7945941b5ed001857bd1863e8a0b8a78f3f76099ac22` |
 | `studio/core/functions.js` | `ac39d8d9d90e5a253d993cdf1383c0dd697bff2c2477cc355cfca87a45cb661f` |
-| `studio/core/generate.js` | `0833b2fe92c41ac7baed4fe7bdd29bda2bbb3e6408329b783da2e426a6f3fd86` |
+| `studio/core/generate.js` | `609288668894e98a62214e7eb8e679a4979b770589a09e41c4897eee5f534c6c` |
 | `studio/core/gitleaks-rule.js` | `fcc240d4073aa811b56fc06a50d00789057d6b8667411c2d1cd502f2fbb72307` |
 | `studio/core/gitleaks.js` | `70055ed0f0740f44067cd6bfd8fc59874a1253a31b9be445c5a3c60ea75d825d` |
 | `studio/core/goregex.js` | `8dd2017971cad064b9df3724dcd71d8ba936957610f7051f48961c211ee53f45` |
 | `studio/core/gotime.js` | `98a414c282433f2e95068d9945766af5d9cae0c752db4bd2b0476eaac1704f4d` |
 | `studio/core/jsonpath.js` | `c271578590f9ed7f784ca9e33df56ecae79e9c030e09c59be20448c98f0706e6` |
-| `studio/core/language.js` | `111b189a9284fd62f8dbbe7e521c41e5803622080b563f6d16360e71e4030a70` |
-| `studio/core/library.js` | `862cecf3e5e700cfd171c971bc93c3d7ff59e16088e2a303efef42c5e46000b8` |
-| `studio/core/lint.js` | `1be326bb329d083f91971154e3cfd5dfebb4c2ef48b66d3bfd6938e56c1153a3` |
+| `studio/core/language.js` | `c095b52d949243394fceac4904b5ac1af4b96a70ba9b664601db451bd9be8bb6` |
+| `studio/core/library.js` | `2b50cac6f925a2d2e350de717ff8c1353264c232c52dd9b47bb72232c8399085` |
+| `studio/core/lint.js` | `d2a0f914dad1119ff509256a8b1f0b7c556246d8fe0458ae7eef60d8049de81a` |
 | `studio/core/mapping.js` | `51d161684c04c643c6b1886dec8e70a1e46c9e4a6948b58c4453249f249f26a3` |
 | `studio/core/normalize.js` | `356e59c2008265cd0e8a5cf249acacea3ac9fd0020c95b9a0389107b46d2eed6` |
 | `studio/core/notes.js` | `b57b9c389dee754ae5a718f63c7be70eecb18741c147e8705f148bd22840aac9` |

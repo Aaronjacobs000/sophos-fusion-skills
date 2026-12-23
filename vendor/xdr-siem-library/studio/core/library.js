@@ -14,7 +14,9 @@
 //   expected.json        the emulator result for each sample line
 
 import { runParsers, expectedShape } from './engine.js';
+import { parseScript, TESTS_LINE } from './language.js';
 import { lintParsers } from './lint.js';
+import { sampleIndexFor } from './addsteps.js';
 import { scanText } from './scan.js';
 import { gitleaksProblems } from './gitleaks.js';
 import { SCHEMA_IDS } from './schemas.js';
@@ -271,6 +273,22 @@ export function vendorNames(entries) {
   return [...new Set((entries || []).map((e) => e && e.meta && e.meta.vendor).filter((v) => typeof v === 'string' && v.trim()))];
 }
 
+// A parser's !SAMPLE line must be a line of samples.log. Contributors clean samples.log before they
+// share it, and a real log line can stay behind in !SAMPLE. The message doesn't quote the line, since
+// the report is public. Spaces around a line don't count: Parser Studio drops the ones at the end.
+// results: the emulator's, one per sample line.
+function sampleLineProblems(parsers, samples, results) {
+  const lines = new Set(samples.map((l) => l.trim()));
+  const out = [];
+  for (const p of parsers) {
+    const own = (parseScript(p.text).directives.SAMPLES || []).map((l) => l.trim()).filter(Boolean);
+    if (own.every((l) => lines.has(l))) continue;
+    const i = sampleIndexFor(p.name, results);
+    out.push({ level: 'error', code: 'sample-line', message: `the !SAMPLE line isn't in samples.log. Replace it with a line from samples.log that this parser reads${i === -1 ? '' : `, such as line ${i + 1}`}, so no other log line is published.`, file: `${p.name}.parser.txt` });
+  }
+  return out;
+}
+
 // entry: {id, meta, texts: {NAME: text}, samples: [lines], expected, files: [{path, content}]}
 // opts.library: other entries, for the overlap check. opts.bridges: see validateMeta.
 // opts.allowNames: vendor names a sample may use as a company name (see scanText).
@@ -290,6 +308,12 @@ export function validateEntry(entry, opts = {}) {
   entry.samples.forEach((l, i) => { if (new TextEncoder().encode(l).length > LIMITS.lineBytes) problems.push({ level: 'error', code: 'samples', message: `line ${i + 1} is over ${LIMITS.lineBytes} bytes`, file: 'samples.log' }); });
   for (const [name, text] of Object.entries(entry.texts || {})) {
     if (new TextEncoder().encode(text).length > LIMITS.parserBytes) problems.push({ level: 'error', code: 'size', message: `${name}.parser.txt is over ${LIMITS.parserBytes} bytes`, file: `${name}.parser.txt` });
+    // The console keeps its test messages there, which can be real log lines. The message doesn't quote them.
+    const lines = text.split(/\r\n?|\n/);
+    const at = lines.findIndex((l) => TESTS_LINE.test(l));
+    if (at !== -1 && [lines[at].replace(TESTS_LINE, ''), ...lines.slice(at + 1)].some((l) => l.trim())) {
+      problems.push({ level: 'error', code: 'tests-block', message: 'the console saved test messages in this script, and they can be real log lines. Delete the *** Tests *** line and everything after it.', file: `${name}.parser.txt`, line: at + 1 });
+    }
     if (!/emulator result, not run in Sophos NG-SIEM|Run Test/i.test(text.split('\n').slice(0, 12).join('\n'))) {
       problems.push({ level: 'warning', code: 'header', message: `${name}.parser.txt: start with the tool's header comment, which says whether it has passed Run Test in a tenant`, file: `${name}.parser.txt` });
     }
@@ -317,6 +341,7 @@ export function validateEntry(entry, opts = {}) {
       if (p.level === 'info' || p.code === 'unmatched') continue;
       problems.push({ level: p.level === 'inferred' ? 'info' : p.level, code: `lint:${p.code}`, message: `${p.parser ? `${p.parser}${p.line ? ` line ${p.line}` : ''}: ` : ''}${p.message}`, file: p.parser ? `${p.parser}.parser.txt` : null });
     }
+    problems.push(...sampleLineProblems(parsers, entry.samples, results));
     for (const d of compareExpected(results, entry.expected)) problems.push({ level: 'error', code: 'expected', message: d, file: 'expected.json' });
   }
   return { ok: !problems.some((p) => p.level === 'error'), problems, results };
