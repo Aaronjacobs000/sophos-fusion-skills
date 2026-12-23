@@ -10,6 +10,7 @@ Fixes to what `contribute` leaves in a parser, and to drafts Sophos Fusion would
 - `scaffold` no longer writes `*=` into a parser, which Sophos Fusion refuses to save. It could come from the generator's own pattern, for LEEF lines with `|` between their pairs, or from text in the samples. When every line a parser reads holds `*=`, the draft has no `!SAMPLE` line and its header says so. `contribute` passes over such lines too.
 - `scaffold --under` writes its own confirms, and they follow the same rule.
 - A child parser that `scaffold` names from its event type no longer ends in `_`, which the library refuses.
+- `check` now finds a `!SAMPLE` line that isn't in `samples.log` when it is written with spaces, as in `! SAMPLE = `.
 - The vendored library is re-synced to commit 28b6b1e. Its checks, which `contribute` runs, now fail a parser whose `!SAMPLE` line isn't in `samples.log`, or that has anything after a `*** Tests ***` line.
 
 ## 0.4.0 (2026-12-23)
