@@ -89,6 +89,7 @@ The scripts refuse writes without those flags (exit code 3) and send nothing. Ne
 
 - Imports are test copies: name `ZZTest_<name>`, title `ZZ Test <title>`.
 - Instances are created disabled. Enabling is its own step and its own approval.
+- The console doesn't do that. A playbook a person sets up there by hand is on as soon as it's saved (Sophos's help, and the lab on 23/12/2026). Unless `dry_run` is on, it acts from that moment. Say so whenever you hand over a template to import. Never tell them to save it and leave it off.
 - Every created object goes in the ledger, so `ledger.mjs rollback` can remove a whole run.
 - Response playbooks carry `dry_run` (default true) and a `max_` cap. Fusion has no platform dry run.
 - Never put a secret, a webhook URL, or personal data in run parameters or connector test inputs. Fusion keeps execution logs, with request and response bodies, permanently.
@@ -97,4 +98,4 @@ The scripts refuse writes without those flags (exit code 3) and send nothing. Ne
 
 ## Finish with a short report
 
-Say what was done, on which tenant, what is still on the tenant (with the ledger run ID), and the next step. Keep it to a few lines.
+Say what was done, on which tenant, what is still on the tenant (with the ledger run ID), and the next step. If the person will import the template themselves, say it's on as soon as they save it. Keep it to a few lines.

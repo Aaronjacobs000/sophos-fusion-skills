@@ -34,4 +34,26 @@ The deployment script takes interface bindings as JSON:
 node deploy.mjs instance-create ... --interfaces '[{"interface":"<interface id>","version":"<version id>","playbook":"<implementation version id>","connections":["<connection id>"]}]'
 ```
 
-Get the IDs from `catalog.mjs interfaces` and `deploy.mjs list --kind connections`.
+Get the interface and version IDs from `catalog.mjs interfaces`, and the connection IDs from `deploy.mjs list --kind connections`. Neither lists implementations. The query that does is under Activities in the deployment skill's [objects.md](../../deployment/references/objects.md#activities).
+
+## Connection sets
+
+An interface call runs once for each binding. The same implementation can be bound several times, with a different connection each time, so one playbook can act in several tenants. In the console this is **Configure Activities > Add Connection Set**: the console calls an implementation an activity. With the deployment script, give each connection its own entry:
+
+```bash
+node deploy.mjs instance-create ... --interfaces '[
+  {"interface":"<interface id>","version":"<version id>","playbook":"<implementation version id>","connections":["<first tenant connection id>"]},
+  {"interface":"<interface id>","version":"<version id>","playbook":"<implementation version id>","connections":["<second tenant connection id>"]}
+]'
+```
+
+Measured in two lab tenants on 23/12/2026:
+
+- Each answer in the call's outputs carries `connections: [name]`, so the connection's name tells the tenants apart. Two connections can share a name, so give each one its own.
+- Two sets with the same connection are saved as one.
+- One set with two connections for one connector is saved with one of them, and no error. The deployment script refuses it.
+
+## Your own implementation
+
+- Customers can only use Sophos's interfaces: the console's Import refuses `kind: PlaybookInterface` ("unsupported file", 23/12/2026).
+- An implementation is a playbook with `implements: <Interface>:<version>`. Its `inputs` and `outputs` must copy the interface's exactly, titles and descriptions included, or Fusion refuses it with PB4 (23/12/2026).

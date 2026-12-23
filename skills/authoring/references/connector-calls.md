@@ -30,7 +30,9 @@ Platform actions read some inputs they do not declare. Most Sophos platform acti
 
 A connection holds the credentials and settings for one connector. An instance binds the connections its template needs (`connections: [id, ...]`). Platform connectors (Taegis.Case, Taegis.Alert, Taegis.SophosFirewall, and so on) usually have one connection already, created by the platform. Third-party connectors need a connection made with the vendor's credentials.
 
-The deployment script binds the only connection of each connector automatically and asks when there are several.
+An instance holds one connection for each connector. In the lab on 23/12/2026, `createPlaybookInstance` with two connections for one connector saved one and gave no error. Naming the connector twice under `connectors` changed nothing, an `as` alias was refused, and a `connection:` key on a task was ignored. To act through several connections in one playbook, such as one for each tenant, call an interface with [connection sets](interfaces.md#connection-sets).
+
+The deployment script binds the only connection of each connector automatically, asks when there are several, and refuses two for one connector.
 
 ## What the execution log keeps
 

@@ -11,6 +11,16 @@
 | Execution | One run, with events and a log | a trigger, a schedule, or `executePlaybookInstanceV2` | never: logs cannot be deleted |
 | Trigger filter (tenant) | A platform circuit breaker that suppresses events tenant-wide | the platform | not touched by these scripts |
 
+## Activities
+
+An activity is a playbook that implements an interface. The console's Templates list and the `playbooks` query leave activities out (lab, 23/12/2026), so `deploy.mjs list` and `counts` don't show them. Find them with `playbooksImplementingInterface`:
+
+```graphql
+query($n: [String!]) { playbooksImplementingInterface(arguments: { playbookInterfaceVersionNames: $n }) { id name isGlobal head { id version } } }
+```
+
+`$n` lists interfaces as `Name:version`, such as `Taegis.ExecuteEndpointCommand:1.0.0`. `head.id` is the `playbook` value of an interface binding.
+
 ## Dependencies
 
 Delete children first: schedules, then instances, then connections, then templates, then connectors. A connector with connections, or a template with instances, may refuse to delete. The ledger's rollback order handles this.

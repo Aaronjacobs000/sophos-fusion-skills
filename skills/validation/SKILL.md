@@ -63,3 +63,5 @@ This runs the connector's `validate` action against the vendor through `validate
 ## Report
 
 Give the counts (errors, warnings, cases passed) and the first few findings with their lines. Do not paste the whole JSON.
+
+If the person takes the template from here and imports it in the console, add that the playbook they set up is on as soon as they save it (23/12/2026). Unless `dry_run` is on, it acts from that moment.
