@@ -2,6 +2,16 @@
 
 All notable changes to this project are listed here. Versions follow semantic versioning.
 
+## 0.4.1 (2026-12-23)
+
+Fixes to what `contribute` leaves in a parser, and to drafts Sophos Fusion wouldn't save.
+
+- `parser.mjs contribute` could leave log lines of yours in the entry it wrote. It replaced only a parser's first `!SAMPLE` line, and it kept the test messages the console saves in a script after a `*** Tests ***` line. Now each parser gets one `!SAMPLE` line, from the synthetic samples, and those messages are dropped. If you made an entry with 0.4.0 or earlier from a script with a second `!SAMPLE` line or that block, check it before you upload it.
+- `scaffold` no longer writes `*=` into a parser, which Sophos Fusion refuses to save. It could come from the generator's own pattern, for LEEF lines with `|` between their pairs, or from text in the samples. When every line a parser reads holds `*=`, the draft has no `!SAMPLE` line and its header says so. `contribute` passes over such lines too.
+- `scaffold --under` writes its own confirms, and they follow the same rule.
+- A child parser that `scaffold` names from its event type no longer ends in `_`, which the library refuses.
+- The vendored library is re-synced to commit 28b6b1e. Its checks, which `contribute` runs, now fail a parser whose `!SAMPLE` line isn't in `samples.log`, or that has anything after a `*** Tests ***` line.
+
 ## 0.4.0 (2026-12-23)
 
 Parsers that sit under a parser built into Sophos Fusion, a tenant check that fails the ones that compete with it, and fixes to connections and query strings.

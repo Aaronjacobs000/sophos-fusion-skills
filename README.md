@@ -8,7 +8,7 @@
 
 # Sophos Fusion Skills
 
-[![Version](https://img.shields.io/badge/version-0.4.0-2f6fd6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.4.1-2f6fd6)](CHANGELOG.md)
 [![CI](https://github.com/Aaronjacobs000/sophos-fusion-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/Aaronjacobs000/sophos-fusion-skills/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
