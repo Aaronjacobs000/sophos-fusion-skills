@@ -121,7 +121,8 @@ The library takes no customer logs, even sanitized ones. To contribute:
 
 1. Write a new `samples.log` from the vendor's public log format docs, with documentation addresses and example.com names only.
 2. In the folder's `meta.json`, set `author`, `license`, `docs` (the vendor's docs links), `sample_source` (`synthetic` or `vendor-docs`), `summary` and `notes`.
-3. Run `contribute`:
+3. If the parser names don't say it, give each parser under `parsers` a `reads`: the logs it reads, in up to 80 characters with no period at the end, such as "APM access and sign-in logs".
+4. Run `contribute`:
 
 ```bash
 node $PS contribute ~/parsers/acme-edgewall --samples synthetic.log --out ~/library-entry
