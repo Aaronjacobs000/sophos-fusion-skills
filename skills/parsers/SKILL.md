@@ -172,7 +172,7 @@ The library takes no customer logs, even sanitized ones. To contribute:
 node $PS contribute ~/parsers/acme-edgewall --samples synthetic.log --out ~/library-entry
 ```
 
-It refuses a line equal to any line in the sample workspaces, or one that shares half or more of its values with one. It rewrites each `!SAMPLE=` line from the synthetic samples, runs the library's checks from the vendored copy, writes the entry folder and the issue-form bundle, and gives the upload link. Nothing is posted. The library's checks on its main branch are the authority.
+It refuses a line equal to any line in the sample workspaces, or one that shares half or more of its values with one. It gives each parser one `!SAMPLE=` line from the synthetic samples in place of any it had, drops the test messages the console saves after a `*** Tests ***` line, runs the library's checks from the vendored copy, writes the entry folder and the issue-form bundle, and gives the upload link. Nothing is posted. The library's checks on its main branch are the authority.
 
 ## Report
 

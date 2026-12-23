@@ -56,6 +56,44 @@ describe('contributeParser', () => {
     assert.equal(validateEntry({ ...entry, id: 'thinkst/opencanary' }).ok, true);
   });
 
+  /** The OpenCanary example with an edit to its scripts, contributed with an edit to its synthetic lines. */
+  const contribute = (editText, editSamples = (l) => l) => {
+    const dir = tempDir();
+    for (const f of fs.readdirSync(EXAMPLE)) {
+      const text = fs.readFileSync(path.join(EXAMPLE, f), 'utf8');
+      fs.writeFileSync(path.join(dir, f), f.endsWith('.parser.txt') ? editText(text) : text);
+    }
+    const synthetic = path.join(tempDir(), 'synthetic.log');
+    fs.writeFileSync(synthetic, `${editSamples(sampleLines(fs.readFileSync(path.join(EXAMPLE, 'samples.log'), 'utf8'))).join('\n')}\n`);
+    const r = contributeParser(dir, { samplesFile: synthetic, out: tempDir(), env: { SOPHOS_FUSION_STATE_DIR: tempDir() } });
+    assert.equal(r.ok, true, JSON.stringify(r.problems));
+    const read = (f) => fs.readFileSync(path.join(r.folder, f), 'utf8');
+    const samples = sampleLines(read('samples.log'));
+    const texts = Object.fromEntries(fs.readdirSync(r.folder).filter((f) => f.endsWith('.parser.txt')).map((f) => [f, read(f)]));
+    assert.deepEqual(unpackBundle(fs.readFileSync(r.bundleFile, 'utf8')).texts, Object.fromEntries(Object.entries(texts).map(([f, t]) => [f.replace('.parser.txt', ''), t])), 'the bundle holds the same scripts');
+    return { samples, texts, sampleLinesOf: Object.values(texts).map((t) => t.split('\n').filter((l) => /!\s*SAMPLE\s*=/.test(l)).map((l) => samples.indexOf(l.slice('!SAMPLE='.length)))) };
+  };
+  const original = Object.fromEntries(fs.readdirSync(EXAMPLE).filter((f) => f.endsWith('.parser.txt')).map((f) => [f, fs.readFileSync(path.join(EXAMPLE, f), 'utf8')]));
+
+  test('every old !SAMPLE line and the test messages the console saved are gone from the entry', () => {
+    const left = 'left over from a tenant';
+    const r = contribute((t) => `${t.replace(/^(!SAMPLE=).*$/m, `$1${left} 1\n!SAMPLE=${left} 2`).replace(/^!SCHEMA=/m, `  ! SAMPLE = ${left} 3\n$&`)}\n*** Tests ***\n${left} 4\n`);
+    assert.doesNotMatch(Object.values(r.texts).join('\n'), /left over|\*\*\* Tests/);
+    assert.ok(r.sampleLinesOf.every((x) => x.length === 1 && x[0] !== -1), JSON.stringify(r.sampleLinesOf));
+    const body = (t) => t.replace(/^!SAMPLE=.*\n/m, '').trimEnd();
+    assert.deepEqual(Object.entries(r.texts).map(([f, t]) => [f, body(t)]), Object.entries(original).map(([f, t]) => [f, body(t)]), 'nothing else changes');
+  });
+
+  test("a synthetic line Fusion won't save in a parser is passed over, and with no other there is no !SAMPLE line", () => {
+    const refused = (l) => l.replace(/\}$/, ',"zz_note":"a*=b"}');
+    const some = contribute((t) => `# No !SAMPLE line: an old note\n${t.replace(/^!SAMPLE=.*\n/m, '')}`, (lines) => lines.map((l, i) => (i < 20 ? refused(l) : l)));
+    assert.ok(some.samples[0].includes('*='));
+    assert.ok(some.sampleLinesOf.every((x) => x.length === 1 && x[0] >= 20), JSON.stringify(some.sampleLinesOf));
+    assert.doesNotMatch(Object.values(some.texts).join('\n'), /No !SAMPLE line/);
+    const none = contribute((t) => t, (lines) => lines.map(refused));
+    assert.deepEqual(none.sampleLinesOf, [[], []]);
+  });
+
   test("the entry keeps the folder's reads, read_first and add_all, and the library's check still applies to them", () => {
     const withMeta = (edit) => {
       const dir = tempDir();
