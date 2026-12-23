@@ -154,6 +154,29 @@ async function exportAndDiff(ctx, kind, name, localText, prefix = TEST_PREFIX) {
   return { matches: differences.length === 0, ignored: TENANT_FIELDS, differences };
 }
 
+/**
+ * Fusion saves one connection for each connector and drops the others without an error, on the
+ * instance and in each interface binding (lab, 23/12/2026). So a second one is refused here.
+ */
+function requireOnePerConnector(ids, all, label, instead) {
+  const byConnector = new Map();
+  for (const c of all.filter((x) => x.connector && ids.includes(x.id))) byConnector.set(c.connector.name, [...(byConnector.get(c.connector.name) || []), c]);
+  for (const [connector, mine] of byConnector) {
+    if (mine.length > 1) throw new UsageError(`${label} has ${mine.length} connections for ${connector}: ${mine.map((c) => `${c.name} (${c.id})`).join(', ')}. Fusion saves one connection for each connector and drops the others without an error. ${instead} See Connection sets in the authoring skill's interfaces.md.`);
+  }
+}
+
+const bindingConnections = (b) => [b?.connections ?? []].flat();
+/** An interface binding as one string: its implementation version, then its connections. Works on what is sent and on what is read. */
+const bindingKey = (b) => [b.playbook?.id ?? b.playbook, ...new Set(bindingConnections(b).map((c) => c.id ?? c).sort())].join(' + ');
+
+/** What was sent against what the tenant holds. */
+function compareHeld(sent, held) {
+  const missing = [...new Set(sent)].filter((x) => !held.includes(x));
+  const unexpected = held.filter((x) => !sent.includes(x));
+  return { matches: !missing.length && !unexpected.length, missing, unexpected };
+}
+
 function triggerTypeId(types, name) {
   const t = types.find((x) => x.name === name);
   if (!t) throw new SfsError(`The tenant has no ${name} trigger type.`, { code: 'no_trigger_type' });
@@ -434,8 +457,8 @@ const spec = {
         context: { type: 'string', help: 'User Initiated context, for example case' },
         'action-name': { type: 'string', help: 'User Initiated: the name people see' },
         inputs: { type: 'string', help: 'Instance inputs as JSON, or @file.json' },
-        connections: { type: 'string', help: 'Connection IDs, comma separated. Default: the only connection of each connector the template uses' },
-        interfaces: { type: 'string', help: 'Interface bindings as JSON, or @file.json: [{interface, version, playbook, connections}]' },
+        connections: { type: 'string', help: 'Connection IDs, comma separated, one for each connector. Default: the only connection of each connector the template uses' },
+        interfaces: { type: 'string', help: 'Interface bindings as JSON, or @file.json: [{interface, version, playbook, connections}]. One connection for each connector in an entry; add an entry to act through another' },
         version: { type: 'string', help: 'Template version (default head), pinned with versionStrategy Fixed' },
         'as-is': { type: 'boolean', help: 'Allow a name without the test prefix' },
       },
@@ -450,22 +473,24 @@ const spec = {
         const text = await F.exportPlaybook(ctx.client, { name: pb.name, version: version.version });
         const tv = loadYaml(text).value;
         let connections = splitList(args.connections);
-        const picked = [];
+        const all = await F.listConnections(ctx.client);
         if (!args.connections) {
-          const all = await F.listConnections(ctx.client);
           for (const d of dependencyList(tv, 'connectors')) {
             const mine = all.filter((c) => c.connector?.name === d.name);
             if (mine.length === 1) {
               connections.push(mine[0].id);
-              picked.push({ connector: d.name, connection: mine[0].name, id: mine[0].id });
             } else if (mine.length === 0) {
               throw new SfsError(`The template uses ${d.name}, which has no connection on this tenant. Create one first (connection-create).`, { code: 'no_connection' });
             } else {
-              throw new UsageError(`${d.name} has ${mine.length} connections (${mine.map((c) => c.name).join(', ')}). Pick with --connections.`);
+              throw new UsageError(`${d.name} has ${mine.length} connections (${mine.map((c) => c.name).join(', ')}). Pick one with --connections.`);
             }
           }
         }
         connections = [...new Set(connections)];
+        requireOnePerConnector(connections, all, '--connections', 'Pick one. To act through several, call an interface and give each connection its own --interfaces entry.');
+        const interfaces = readJsonArg(args.interfaces, '--interfaces');
+        const bindings = [interfaces ?? []].flat();
+        bindings.forEach((b, i) => requireOnePerConnector(bindingConnections(b), all, `--interfaces entry ${i + 1}`, 'Give each connection its own entry, with the same interface, version, and playbook.'));
         const types = await F.triggerTypes(ctx.client);
         const instance = {
           name,
@@ -475,17 +500,35 @@ const spec = {
           trigger: { name, typeId: triggerTypeId(types, args.trigger), config: buildTriggerConfig(args) },
           inputs: checkedInputs(readJsonArg(args.inputs, '--inputs') || {}, '--inputs'),
           connections,
-          ...(args.interfaces ? { interfaces: readJsonArg(args.interfaces, '--interfaces') } : {}),
+          ...(args.interfaces ? { interfaces } : {}),
         };
         const created = await createWithLedger(ctx, 'instance', name, () => F.createInstance(ctx.client, pb.id, instance), pb.id);
-        const back = await readBack(ctx, 'instance', created.obj.id, (o) => o.name === name);
-        const readEnabled = back.value?.enabled;
+        // Fusion can drop a connection without an error, so compare what the instance holds with what was sent.
+        let live = null;
+        let held = null;
+        const back = await F.pollUntil(async () => {
+          live = await F.getInstance(ctx.client, created.obj.id, { bindings: bindings.length > 0 });
+          if (live?.name !== name) return null;
+          held = { connections: compareHeld(connections, (live.connections || []).map((c) => c.id)), ...(bindings.length ? { interfaces: compareHeld(bindings.map(bindingKey), (live.interfaces || []).map(bindingKey)) } : {}) };
+          return Object.values(held).every((h) => h.matches);
+        });
+        const readEnabled = live?.enabled;
+        const next = args.trigger === 'generic' ? `Run it: run.mjs execute --instance ${created.obj.id} --yes` : 'Enable it only when the user approves: deploy.mjs enable --instance <id> --yes';
         return {
           ok: back.ok && readEnabled === false,
-          instance: { id: created.obj.id, name, template: pb.name, version: version.version, enabled: readEnabled, trigger: args.trigger, connections: picked.length ? picked : connections },
+          instance: {
+            id: created.obj.id,
+            name,
+            template: pb.name,
+            version: version.version,
+            enabled: readEnabled,
+            trigger: args.trigger,
+            connections: (live?.connections || []).map((c) => ({ connector: c.connector?.name, connection: c.name, id: c.id })),
+            ...(bindings.length ? { interfaces: (live?.interfaces || []).map((b) => ({ implementation: b.playbook?.name, connections: (b.connections || []).map((c) => c.name) })) } : {}),
+          },
           ledger: created.entry ? { runId: created.entry.runId, seq: created.entry.seq } : null,
-          readBack: { found: back.ok, enabled: readEnabled, waitedMs: back.waitedMs },
-          next: args.trigger === 'generic' ? `Run it: run.mjs execute --instance ${created.obj.id} --yes` : 'Enable it only when the user approves: deploy.mjs enable --instance <id> --yes',
+          readBack: { found: held !== null, enabled: readEnabled, ...held, waitedMs: back.waitedMs },
+          next: held && !back.ok ? 'The instance does not hold the connections that were sent: see missing and unexpected in readBack. Leave it disabled, and remove it when the user approves: deploy.mjs delete --kind instance --id <id> --yes' : next,
         };
       },
     },

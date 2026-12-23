@@ -21,7 +21,7 @@ Test copies use the `ZZTest_` prefix for templates and connectors (they allow on
 
 ## Read-back
 
-A write's success answer is not proof. After every write the scripts read the object back and compare what matters (name, version, enabled). Reads can lag writes by a few seconds, so read-back polls for up to 30 s (`SOPHOS_FUSION_READBACK_MS` changes that).
+A write's success answer is not proof. After every write the scripts read the object back and compare what matters (name, version, enabled, and an instance's connections). Reads can lag writes by a few seconds, so read-back polls for up to 30 s (`SOPHOS_FUSION_READBACK_MS` changes that).
 
 ## The ledger
 

@@ -32,7 +32,9 @@ node $D/deploy.mjs counts                                               # before
 
 `import` reports the new ID, the ledger entry, a read-back, and an export-and-diff against the file (tenant fields ignored). The gate is `readBack.found: true` and `diff.matches: true`.
 
-`instance-create` always creates the instance disabled and reads that back. It binds the only connection of each connector the template uses, and asks you to choose with `--connections` when there are several.
+`instance-create` always creates the instance disabled and reads that back. It binds the only connection of each connector the template uses, and asks you to choose with `--connections` when there are several. Choose one for each connector. Fusion saves one and drops the others without an error (lab, 23/12/2026), so the script refuses two. To act through several, use [connection sets](../authoring/references/interfaces.md#connection-sets).
+
+The gate is `ok: true`: the instance reads back disabled, and it holds the connections and interface bindings that were sent. If it doesn't, `readBack` lists what is missing.
 
 Trigger options:
 

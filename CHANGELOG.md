@@ -4,6 +4,7 @@ All notable changes to this project are listed here. Versions follow semantic ve
 
 ## Unreleased
 
+- `deploy.mjs instance-create` refuses two connections for one connector, in `--connections` and inside one `--interfaces` entry. Fusion saves one, drops the others, and gives no error (lab, 23/12/2026), and the script used to print them all as set. The read-back now compares the connections and interface bindings the instance holds with the ones sent, `ok` is false when they differ, and `instance.connections` lists what the instance holds.
 - Query strings are quoted the way Data Lake Search reads them, measured in a lab tenant on 23/12/2026. A plain `'...'` string is taken as written, so a doubled backslash finds nothing, and a quote needs the `e'...'` form. The scripts doubled every backslash and wrote `\'` in a plain string, which is a syntax error. They now use the library's own `qlString`. A case rule scaffolded for a rule with a quote or a backslash in its name now passes the check, and its test copy keeps the name.
 - The test copy of a case rule renames only the rule titles in its filter. It put `ZZ Test ` in front of every other string too, so `severity = 'HIGH'` became `severity = 'ZZ Test HIGH'`.
 - The vendored library is re-synced to commit dbc0958. Its checks now cover three optional `meta.json` fields: `reads` on a parser (the logs it reads), and `read_first` and `add_all` on an entry. `parser.mjs contribute` dropped `reads` when it wrote the entry, and now keeps it.
