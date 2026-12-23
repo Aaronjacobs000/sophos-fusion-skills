@@ -5,7 +5,10 @@
 //   meta.json            vendor, product, versions, format, ship method, author, license, parsers,
 //                        the About text (summary and notes, see notes.js), an optional
 //                        bridge (bridges/<name>) for pull-only sources and webhooks that need a relay,
-//                        and optional aliases, other names people search for the product by
+//                        and optional aliases, other names people search for the product by.
+//                        A parser can say which logs it reads ("reads"), for its entry's page, and
+//                        "add_all" says people need every set of parsers, not one of them, and
+//                        "read_first" says who may not need the parsers, above the steps to add them
 //   <NAME>.parser.txt    one file per parser
 //   samples.log          synthetic sample lines, one event per line
 //   expected.json        the emulator result for each sample line
@@ -38,6 +41,13 @@ const NAME = /^[A-Z0-9]+(?:_[A-Z0-9]+)+$/;
 // name (AS/400 for IBM i). The library search reads them, and the Rules search does through the
 // parser entry a rule needs. They aren't marketing keywords.
 export const ALIAS_LIMITS = { count: 8, length: 40 };
+// A parser's optional "reads": the logs it reads, in a few words. On the entry's page it names each
+// separate set of parsers, so people can tell which set they need (see addsteps.js).
+export const READS_MAX = 80;
+// An entry's optional "read_first": {text, guide}, for logs a built-in parser reads or can read. The page
+// shows it above the steps to add the parsers. guide links Sophos's own setup guide.
+export const READ_FIRST_MAX = 500;
+const GUIDE_LINK = /^https:\/\/docs\.sophos\.com\/\S+$/;
 
 export function slug(s) {
   return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
@@ -170,6 +180,12 @@ export function validateMeta(meta, fileNames = null, opts = {}) {
   } else if (meta.ship_method === 'http-ingest') {
     warn('bridge', 'ship_method is http-ingest but there is no bridge. A pull-only source, or a webhook that can\'t add the Authorization header, needs "bridge" set to its folder under bridges/; a source that sends to HTTP Ingest with the header itself needs none.');
   }
+  if (meta.add_all !== undefined && meta.add_all !== true) err('meta', 'add_all must be true. Leave it out unless the entry has separate sets of parsers that read the same logs between them, so people need every set.');
+  if (meta.read_first !== undefined) {
+    const r = meta.read_first && typeof meta.read_first === 'object' && !Array.isArray(meta.read_first) ? meta.read_first : {};
+    if (typeof r.text !== 'string' || !r.text.trim() || r.text !== r.text.trim() || r.text.length > READ_FIRST_MAX || /[\r\n]/.test(r.text)) err('meta', `read_first.text must say, in one paragraph of up to ${READ_FIRST_MAX} characters, who may not need these parsers. Leave read_first out when everyone who sends these logs does.`);
+    if (r.guide !== undefined && (typeof r.guide !== 'string' || !GUIDE_LINK.test(r.guide))) err('meta', 'read_first.guide must be an https://docs.sophos.com/ link to Sophos\'s own setup guide. Leave it out when there is none.');
+  }
   if (!Array.isArray(meta.parsers) || !meta.parsers.length) { err('meta', 'parsers must list at least one parser'); return out; }
   if (meta.parsers.length > LIMITS.parsers) err('meta', `at most ${LIMITS.parsers} parsers per entry`);
   const names = new Set();
@@ -181,6 +197,9 @@ export function validateMeta(meta, fileNames = null, opts = {}) {
     if (fileNames && !fileNames.includes(`${p.name}.parser.txt`)) err('meta', `parser ${p.name}: ${p.name}.parser.txt is missing`);
     if (!ROLES.includes(p.role)) err('meta', `parser ${p.name}: role must be ${ROLES.join(', ')}`);
     if (p.role === 'child' && !p.parent) err('meta', `parser ${p.name}: a child needs "parent"`);
+    if (p.reads !== undefined && (typeof p.reads !== 'string' || !p.reads.trim() || p.reads !== p.reads.trim() || p.reads.length > READS_MAX || /[\r\n]|\.$/.test(p.reads))) {
+      err('meta', `parser ${p.name}: reads must say which logs the parser reads, in one line of up to ${READS_MAX} characters with no period at the end, such as "APM access and sign-in logs". Leave it out when the parser names say enough.`);
+    }
     // A parser whose !SCHEMA lists several schemas writes one record to each, so its schema here
     // may list them too, separated by commas.
     if (p.schema !== undefined) for (const s of String(p.schema).split(',').map((x) => x.trim())) if (!SCHEMA_IDS.includes(s)) err('meta', `parser ${p.name}: schema ${s} is not one custom parsers can use`);

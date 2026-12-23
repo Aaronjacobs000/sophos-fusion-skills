@@ -56,6 +56,32 @@ describe('contributeParser', () => {
     assert.equal(validateEntry({ ...entry, id: 'thinkst/opencanary' }).ok, true);
   });
 
+  test("the entry keeps the folder's reads, read_first and add_all, and the library's check still applies to them", () => {
+    const withMeta = (edit) => {
+      const dir = tempDir();
+      for (const f of fs.readdirSync(EXAMPLE)) fs.copyFileSync(path.join(EXAMPLE, f), path.join(dir, f));
+      const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+      edit(meta);
+      fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta));
+      return contributeParser(dir, { samplesFile: path.join(dir, 'samples.log'), out: tempDir(), env: { SOPHOS_FUSION_STATE_DIR: tempDir() } });
+    };
+    const readFirst = { text: 'Skip these parsers if a built-in parser already reads your logs.' };
+    const r = withMeta((m) => {
+      m.parsers.find((p) => p.role === 'child').reads = 'OpenCanary sign-in and scan events';
+      m.read_first = readFirst;
+      m.add_all = true;
+    });
+    assert.equal(r.ok, true, JSON.stringify(r.problems));
+    for (const meta of [JSON.parse(fs.readFileSync(path.join(r.folder, 'meta.json'), 'utf8')), unpackBundle(fs.readFileSync(r.bundleFile, 'utf8')).meta]) {
+      assert.deepEqual(meta.parsers.map((p) => [p.role, p.reads]), [['parent', undefined], ['child', 'OpenCanary sign-in and scan events']]);
+      assert.deepEqual(meta.read_first, readFirst);
+      assert.equal(meta.add_all, true);
+    }
+    const bad = withMeta((m) => { m.parsers[0].reads = 'Ends with a period.'; });
+    assert.equal(bad.ok, false);
+    assert.ok(bad.problems.some((p) => p.code === 'meta' && /reads must say/.test(p.message)));
+  });
+
   test('refuses an output folder inside a git work tree', () => {
     const r = runScript('skills/parsers/scripts/parser.mjs', ['contribute', EXAMPLE, '--samples', path.join(EXAMPLE, 'samples.log'), '--out', path.join(ROOT, 'test', '.tmp-contribute'), '--quiet']);
     assert.equal(r.status, 2);
