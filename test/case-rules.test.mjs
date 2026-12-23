@@ -65,6 +65,11 @@ describe('the case rule check', () => {
     assert.ok(t.rule.group_by.every((g) => g.includes('ZZTest_opencanary_one_case_per_source_ip')));
   });
 
+  test("the test copy leaves a filter's other values alone", () => {
+    const t = C.makeTestCopy(YAML_TEXT.replace(' and title in (', " and severity = 'HIGH' and title in ("));
+    assert.match(t.rule.filter, /detector_id = 'app:event-filter-ql' and severity = 'HIGH' and title in \('ZZ Test OpenCanary login with a planted credential', /);
+  });
+
   test('a quote or a backslash in a rule name survives scaffold, the check, and the test copy', () => {
     const rules = [{ name: "Admin's first login", severity: 'high' }, { name: 'Write to C:\\Windows\\Temp', severity: 'medium' }];
     const names = rules.map((r) => r.name);
