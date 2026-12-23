@@ -45,9 +45,14 @@ describe('the offline check', () => {
     assert.ok(!JSON.stringify(r.lines).includes('198.51.100.23'), 'field values are not in the per-line report');
   });
 
-  test('a !SAMPLE line that is not in samples.log is an error', () => {
-    const f = { ...folder, parsers: folder.parsers.map((p) => (p === PARENT ? { ...p, text: p.text.replace(/^!SAMPLE=.*$/m, '!SAMPLE=<12>an unmasked line') } : p)) };
-    assert.ok(P.checkFolder(f).problems.some((p) => p.code === 'sample-directive'));
+  test('a !SAMPLE line that is not in samples.log is an error, also with the spaces the engine allows', () => {
+    const found = (edit) => {
+      const f = { ...folder, parsers: folder.parsers.map((p) => (p === PARENT ? { ...p, text: p.text.replace(/^!SAMPLE=(.*)$/m, (_, line) => edit(line)) } : p)) };
+      return P.checkFolder(f).problems.filter((p) => p.code === 'sample-directive').length;
+    };
+    assert.equal(found(() => '!SAMPLE=<12>an unmasked line'), 1);
+    assert.equal(found(() => '  ! SAMPLE = <12>an unmasked line'), 1);
+    assert.equal(found((line) => `  ! SAMPLE = ${line}`), 0);
   });
 
   test('a test confirm that picks other lines than the child takes is an error', () => {
