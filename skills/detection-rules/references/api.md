@@ -35,7 +35,7 @@ qlFilter: { query }
 ## searchRules
 
 - Pages start at 1; page 0 answers as page 1 (22/11/2026).
-- A rule names a sensor type in its `filters` (key ending `.sensor_type`, a regex pattern) or in its `qlFilter` query. A rule that names none matches every sensor type on its schema. On 22/11/2026 the lab had 16 global Sophos rules on `thirdpartyalert`, 6 of them on any sensor type.
+- A rule names a sensor type in its `filters` (key ending `.sensor_type`, a regex pattern) or in its `qlFilter` query. A rule that names none matches every sensor type on its schema. On 22/11/2026 the lab had 16 global Sophos rules on `thirdpartyalert`, 6 of them on any sensor type. On 30/12/2026 two lab tenants returned the same 16 with `filters` empty on every one, and no filters on `nids` or `auth` either, so those counts can't be read there now. `tenant-check` says so instead of counting them all as any sensor.
 
 ## Detections
 

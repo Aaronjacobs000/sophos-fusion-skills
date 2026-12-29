@@ -100,6 +100,23 @@ describe('tenant check (read-only)', () => {
     assert.equal(R.coverageProblems(example.meta, rules, R.coverageOf(sophos())).filter((x) => x.level === 'error').length, 0);
   });
 
+  test('coverage: a tenant that returns no filters is reported, not read as rules on any sensor type', () => {
+    const bare = sophos().map((r) => ({ ...r, filters: [] }));
+    const cov = R.coverageOf(bare);
+    assert.equal(cov.sensorTypesRead, false);
+    assert.equal(cov.anySensorRules, null);
+    const p = R.coverageProblems(example.meta, rules, cov);
+    assert.equal(p.filter((x) => x.code === 'coverage').length, 1);
+    assert.match(p.find((x) => x.code === 'coverage').message, /no filters for Sophos's 2 rules/);
+    assert.ok(p.some((x) => x.code === 'technique' && /could not be read/.test(x.message)));
+    assert.ok(!p.some((x) => /match every sensor type/.test(x.message)));
+    const read = R.coverageOf(sophos());
+    assert.equal(read.sensorTypesRead, true);
+    assert.equal(read.anySensorRules, 1);
+    assert.ok(!R.coverageProblems(example.meta, rules, read).some((x) => x.code === 'coverage'));
+    assert.equal(R.coverageOf([]).sensorTypesRead, true);
+  });
+
   test('searchRules pages from 1 and stops at the last page', async () => {
     const pages = [];
     const c = fakeClient({ searchRules: (v) => (pages.push(v.p), { pageInfo: { totalPages: 2 }, rules: [{ id: `r${v.p}`, filters: [], attackCategories: [] }] }) });

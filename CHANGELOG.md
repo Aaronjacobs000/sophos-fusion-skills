@@ -2,6 +2,10 @@
 
 All notable changes to this project are listed here. Versions follow semantic versioning.
 
+## Unreleased
+
+- `rules.mjs tenant-check` no longer counts every Sophos rule as matching any sensor type when the tenant returns those rules with no filters, as two lab tenants did on 30/12/2026. It warns that the sensor types can't be read, sets `sophosCoverage.sensorTypesRead` to false, and says to check Detector Explorer. Before, it could miss that Sophos already names your sensor type, and it warned about techniques from rules on other sources as if they matched yours.
+
 ## 0.4.1 (2026-12-23)
 
 Fixes to what `contribute` leaves in a parser, and to drafts Sophos Fusion wouldn't save.

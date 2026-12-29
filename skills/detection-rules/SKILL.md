@@ -56,7 +56,7 @@ Gate: 0 errors.
 
 ### 3. Tenant check (read-only)
 
-`tenant-check` runs `validateQLFilter` on each query (it rejects fields the schema lacks, `hostname`, a second schema and pipelines, and maps each error to its rule), and reads Sophos's own rules on the schema with `searchRules`. A sensor type a Sophos rule names is an error: it comes from a Sophos product or built-in integration. A MITRE technique shared with a Sophos rule that matches every sensor type is a warning: check Detector Explorer before going on.
+`tenant-check` runs `validateQLFilter` on each query (it rejects fields the schema lacks, `hostname`, a second schema and pipelines, and maps each error to its rule), and reads Sophos's own rules on the schema with `searchRules`. A sensor type a Sophos rule names is an error: it comes from a Sophos product or built-in integration. A MITRE technique shared with a Sophos rule that matches every sensor type is a warning: check Detector Explorer before going on. If the tenant returns no filters for Sophos's rules, `sensorTypesRead` is false and a warning says so: the check can't see which sensor types they name, so look yours up in Detector Explorer.
 
 Gate: 0 errors, warnings explained.
 

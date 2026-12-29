@@ -151,7 +151,7 @@ const spec = {
         problems.push(...R.coverageProblems(entry.meta, rules, coverage));
         for (const p of problems) log(`${p.level === 'error' ? 'ERROR' : 'warn '} ${p.message}`);
         const errors = problems.filter((p) => p.level === 'error').length;
-        return { ok: errors === 0, tenant: await ctx.tenantSummary(), folder: entry.dir, errors, warnings: problems.length - errors, problems, validate, sophosCoverage: { schema: entry.meta.schema, rules: coverage.rules, anySensorRules: coverage.anySensorRules, anySensorTechniques: coverage.anySensorTechniques.length, namedSensorTypes: coverage.namedSensorTypes.length } };
+        return { ok: errors === 0, tenant: await ctx.tenantSummary(), folder: entry.dir, errors, warnings: problems.length - errors, problems, validate, sophosCoverage: { schema: entry.meta.schema, rules: coverage.rules, sensorTypesRead: coverage.sensorTypesRead, anySensorRules: coverage.anySensorRules, anySensorTechniques: coverage.anySensorTechniques.length, namedSensorTypes: coverage.sensorTypesRead ? coverage.namedSensorTypes.length : null } };
       },
     },
     'search-test': {
