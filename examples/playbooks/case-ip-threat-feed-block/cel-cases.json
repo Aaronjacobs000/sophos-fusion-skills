@@ -38,17 +38,18 @@
       "expect": 100
     },
     {
-      "name": "only public IPv4 addresses that are not excluded are eligible",
+      "name": "only public IPv4 addresses that are not excluded, in detections at or above the severity, are eligible",
       "from": "task:collect.let.eligible",
       "inputs": {},
       "bindings": {
-        "settings": { "variables": { "excluded": ["198.51.100.7"] } },
+        "settings": { "variables": { "excluded": ["198.51.100.7"], "min_severity": 0.6 } },
         "get_detections": {
           "outputs": {
             "detections": [
-              { "entities": { "entities": ["ipAddress:203.0.113.10", "ipAddress:10.0.0.5", "hostName:web01"] } },
-              { "entities": { "entities": ["ipAddress:203.0.113.10", "ipAddress:198.51.100.7", "ipAddress:2001:db8::1", "ipAddress:127.0.0.1"] } },
-              { "entities": { "entities": ["ipAddress:192.0.2.44", "ipAddress:169.254.10.1"] } }
+              { "metadata": { "severity": 0.8 }, "entities": { "entities": ["ipAddress:203.0.113.10", "ipAddress:10.0.0.5", "hostName:web01"] } },
+              { "metadata": { "severity": 0.6 }, "entities": { "entities": ["ipAddress:203.0.113.10", "ipAddress:198.51.100.7", "ipAddress:2001:db8::1", "ipAddress:127.0.0.1"] } },
+              { "metadata": { "severity": 1 }, "entities": { "entities": ["ipAddress:192.0.2.44", "ipAddress:169.254.10.1"] } },
+              { "metadata": { "severity": 0.4 }, "entities": { "entities": ["ipAddress:192.0.2.45"] } }
             ]
           }
         }
@@ -59,8 +60,57 @@
       "name": "a failed detection lookup gives nothing to add",
       "from": "task:collect.let.eligible",
       "inputs": {},
-      "bindings": { "settings": { "variables": { "excluded": [] } }, "get_detections": {} },
+      "bindings": { "settings": { "variables": { "excluded": [], "min_severity": 0.6 } }, "get_detections": {} },
       "expect": []
+    },
+    {
+      "name": "no detections on a case that has some is a failed read",
+      "from": "task:detections_read.let.failed",
+      "inputs": { "case": { "id": "00000000-0000-4000-8000-000000000001" } },
+      "bindings": { "get_detections": { "outputs": { "detections": [] } }, "get_count": { "outputs": { "case": { "detectionsCount": 3 } } } },
+      "expect": true
+    },
+    {
+      "name": "no detections and no count is a failed read",
+      "from": "task:detections_read.let.failed",
+      "inputs": { "case": { "id": "00000000-0000-4000-8000-000000000001" } },
+      "bindings": { "get_detections": { "outputs": { "detections": [] } }, "get_count": {} },
+      "expect": true
+    },
+    {
+      "name": "a case with no detections is not a failed read",
+      "from": "task:detections_read.let.failed",
+      "inputs": { "case": { "id": "00000000-0000-4000-8000-000000000001" } },
+      "bindings": { "get_detections": { "outputs": { "detections": [] } }, "get_count": { "outputs": { "case": { "detectionsCount": 0 } } } },
+      "expect": false
+    },
+    {
+      "name": "fewer detections than the case has is a short read",
+      "from": "task:detections_read.let.short",
+      "inputs": {},
+      "bindings": { "get_detections": { "outputs": { "detections": [{}, {}] } }, "get_count": { "outputs": { "case": { "detectionsCount": 3 } } } },
+      "expect": ". The case has 3 detections, and only 2 could be read"
+    },
+    {
+      "name": "every detection read is not a short read",
+      "from": "task:detections_read.let.short",
+      "inputs": {},
+      "bindings": { "get_detections": { "outputs": { "detections": [{}, {}] } }, "get_count": { "outputs": { "case": { "detectionsCount": 2 } } } },
+      "expect": ""
+    },
+    {
+      "name": "a failed read is reported as a failure, dry run or not",
+      "from": "dsl.outcomeStatus",
+      "inputs": {},
+      "bindings": { "detections_read": { "variables": { "failed": true } }, "settings": { "variables": { "dry_run": true, "firewall_id": "" } }, "plan": { "variables": { "planned": [] } }, "add_indicators": {} },
+      "expect": "FAIL"
+    },
+    {
+      "name": "a failed read is named in the message",
+      "from": "dsl.outcomeMessage",
+      "inputs": {},
+      "bindings": { "detections_read": { "variables": { "failed": true, "short": "" } }, "settings": { "variables": { "dry_run": true, "firewall_id": "" } }, "plan": { "variables": { "planned": [], "over_cap": 0 } }, "add_indicators": {} },
+      "expect": "The detections of the case could not be read, so nothing was added"
     },
     {
       "name": "the cap keeps the first addresses",
@@ -105,24 +155,24 @@
       "expect": [{ "type": "ipv4-addr", "value": "203.0.113.1" }]
     },
     {
-      "name": "dry run message lists the addresses and the overflow",
+      "name": "dry run message lists the addresses, the overflow, and a short read",
       "from": "dsl.outcomeMessage",
       "inputs": {},
-      "bindings": { "settings": { "variables": { "dry_run": true, "firewall_id": "fw-1" } }, "plan": { "variables": { "planned": ["203.0.113.1", "203.0.113.2"], "over_cap": 3 } }, "add_indicators": {} },
-      "expect": "Dry run: would add 2 addresses: 203.0.113.1, 203.0.113.2 (3 more over the cap)"
+      "bindings": { "detections_read": { "variables": { "failed": false, "short": ". The case has 3 detections, and only 2 could be read" } }, "settings": { "variables": { "dry_run": true, "firewall_id": "fw-1" } }, "plan": { "variables": { "planned": ["203.0.113.1", "203.0.113.2"], "over_cap": 3 } }, "add_indicators": {} },
+      "expect": "Dry run: would add 2 addresses: 203.0.113.1, 203.0.113.2 (3 more over the cap). The case has 3 detections, and only 2 could be read"
     },
     {
       "name": "a dry run reports success",
       "from": "dsl.outcomeStatus",
       "inputs": {},
-      "bindings": { "settings": { "variables": { "dry_run": true, "firewall_id": "" } }, "plan": { "variables": { "planned": ["203.0.113.1"] } }, "add_indicators": {} },
+      "bindings": { "detections_read": { "variables": { "failed": false } }, "settings": { "variables": { "dry_run": true, "firewall_id": "" } }, "plan": { "variables": { "planned": ["203.0.113.1"] } }, "add_indicators": {} },
       "expect": "SUCCESS"
     },
     {
       "name": "a live run that the firewall refused reports failure",
       "from": "dsl.outcomeStatus",
       "inputs": {},
-      "bindings": { "settings": { "variables": { "dry_run": false, "firewall_id": "fw-1" } }, "plan": { "variables": { "planned": ["203.0.113.1"] } }, "add_indicators": {} },
+      "bindings": { "detections_read": { "variables": { "failed": false } }, "settings": { "variables": { "dry_run": false, "firewall_id": "fw-1" } }, "plan": { "variables": { "planned": ["203.0.113.1"] } }, "add_indicators": {} },
       "expect": "FAIL"
     }
   ]

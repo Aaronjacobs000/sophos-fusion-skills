@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: CaseIpThreatFeedBlock
-version: 1.0.0
+version: 1.0.1
 title: Block case IPs on Sophos Firewall
 description: Adds the public IPv4 addresses from a case's detections to a Sophos Firewall threat feed. Dry run is on by default.
 documentation: |
@@ -14,6 +14,9 @@ documentation: |
     Dry run is on by default. In a dry run the playbook only reports which
     addresses it would add. Turn dry_run off on the configured playbook when
     you are ready.
+
+    A case whose detections can't be read ends FAIL and says so. When only some
+    of them were read, the message says how many.
 
     # Trigger
     User Initiated, category Response, context Case. People run it from the
@@ -39,16 +42,18 @@ documentation: |
     IPv6), and anything in excluded_ips.
 
     # Connections
-    The tenant's Taegis.SophosFirewall platform connection.
-changeNotes: First version
+    The tenant's Taegis.SophosFirewall and Taegis.Case platform connections.
+changeNotes: Finds the addresses in a case's detections (it asked for no entities, so it never did), ends FAIL when the detections can't be read, and says when only some were read.
 changeNotesMarkdown: |
     ## What's Changed
-    * First version
+    * Finds the addresses in a case's detections. It asked for no entities, so it never did.
+    * Ends FAIL when the detections can't be read, and says when only some were read.
 tags:
     - Type:Response
 connectorCategories:
     - Generic
 connectors:
+    - Taegis.Case:1.0.5
     - Taegis.SophosFirewall:1.0.6
 playbooks:
     - Taegis.GetCaseDetections:1.0.1
@@ -126,19 +131,36 @@ dsl:
             excluded: inputs.?configuration.excluded_ips.orValue([])
             firewall_id: inputs.?configuration.firewall_id.orValue('')
         - name: get_detections
-          description: The case's detections at or above the severity
+          description: The case's detections, with the entities that hold their addresses
           condition: caseId(inputs) != ''
           exec: Taegis.GetCaseDetections
           optional: true
           inputs:
             tenant_id: caseTenantId(inputs)
             case_id: caseId(inputs)
-            severity_filter: settings.variables.min_severity
+            fields: 'id metadata { title severity } entities { entities }'
             limit: 500
-        - name: collect
-          description: Public IPv4 addresses, minus exclusions, capped
+        # A failed read comes back as an empty list, the same as a case with no detections.
+        # The case's own count tells them apart, and shows when the list is short.
+        - name: get_count
+          description: How many detections the case has
+          condition: caseId(inputs) != ''
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: caseTenantId(inputs)
+            id: caseId(inputs)
+            fields: 'id detectionsCount'
+        - name: detections_read
+          description: Did the read fail, or come back short?
           let:
-            eligible: "unique(flatten(get_detections.?outputs.detections.orValue([]).map(d, detectionIPs(d)))).filter(ip, isIP(ip) && !ip.contains(':') && !isPrivateIP(ip) && !(ip in settings.variables.excluded))"
+            failed: "caseId(inputs) != '' && size(get_detections.?outputs.detections.orValue([])) == 0 && int(get_count.?outputs.case.detectionsCount.orValue(1)) != 0"
+            short: "cel.bind(read, size(get_detections.?outputs.detections.orValue([])), cel.bind(held, int(get_count.?outputs.case.detectionsCount.orValue(0)), read == 0 || read >= held ? '' : '. The case has ' + string(held) + ' detections, and only ' + string(read) + ' could be read'))"
+        - name: collect
+          description: Public IPv4 addresses in the detections at or above the severity, minus exclusions
+          let:
+            eligible: "unique(flatten(get_detections.?outputs.detections.orValue([]).filter(d, detectionSeverity(d) >= settings.variables.min_severity).map(d, detectionIPs(d)))).filter(ip, isIP(ip) && !ip.contains(':') && !isPrivateIP(ip) && !(ip in settings.variables.excluded))"
         - name: plan
           description: Apply the per-run cap
           let:
@@ -158,6 +180,6 @@ dsl:
         over_cap: plan.variables.over_cap
         added: add_indicators.?outputs.transactionId.hasValue()
         transaction_id: add_indicators.?outputs.transactionId.orValue('')
-    outcomeStatus: "settings.variables.dry_run || size(plan.variables.planned) == 0 ? 'SUCCESS' : settings.variables.firewall_id == '' ? 'FAIL' : add_indicators.?outputs.transactionId.hasValue() ? 'SUCCESS' : 'FAIL'"
-    outcomeMessage: "size(plan.variables.planned) == 0 ? 'No public IPv4 addresses to add' : settings.variables.dry_run ? 'Dry run: would add ' + string(size(plan.variables.planned)) + ' addresses: ' + plan.variables.planned.join(', ') + (plan.variables.over_cap > 0 ? ' (' + string(plan.variables.over_cap) + ' more over the cap)' : '') : settings.variables.firewall_id == '' ? 'No firewall_id set, so nothing was added' : add_indicators.?outputs.transactionId.hasValue() ? 'Added ' + string(size(plan.variables.planned)) + ' addresses, transaction ' + add_indicators.outputs.transactionId : 'The firewall did not accept the addresses'"
+    outcomeStatus: "detections_read.variables.failed ? 'FAIL' : settings.variables.dry_run || size(plan.variables.planned) == 0 ? 'SUCCESS' : settings.variables.firewall_id == '' ? 'FAIL' : add_indicators.?outputs.transactionId.hasValue() ? 'SUCCESS' : 'FAIL'"
+    outcomeMessage: "detections_read.variables.failed ? 'The detections of the case could not be read, so nothing was added' : (size(plan.variables.planned) == 0 ? 'No public IPv4 addresses to add' : settings.variables.dry_run ? 'Dry run: would add ' + string(size(plan.variables.planned)) + ' addresses: ' + plan.variables.planned.join(', ') + (plan.variables.over_cap > 0 ? ' (' + string(plan.variables.over_cap) + ' more over the cap)' : '') : settings.variables.firewall_id == '' ? 'No firewall_id set, so nothing was added' : add_indicators.?outputs.transactionId.hasValue() ? 'Added ' + string(size(plan.variables.planned)) + ' addresses, transaction ' + add_indicators.outputs.transactionId : 'The firewall did not accept the addresses') + detections_read.variables.short"
 type: None

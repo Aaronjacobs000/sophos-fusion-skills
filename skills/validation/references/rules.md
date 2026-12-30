@@ -71,15 +71,15 @@ A read counts as guarded when the same expression has `has(task, ...)` or an opt
 
 | Rule | Level | Means |
 | ---- | ----- | ----- |
-| `secret.nolog` | error | a step that sends or reads a password, token, key, webhook, or signature has no `nolog: true` |
+| `secret.nolog` | error | a step that sends or reads a password, token, key, webhook, or signature has no `nolog: true`. A boolean input, a true or false result, and the error text of a step that keeps its log don't count, whatever they're called |
 | `response.dry-run` | error | a response playbook without a boolean `dry_run` input defaulting to true |
 | `response.cap` | error | no integer `max_` input with a default, or nothing reads it |
-| `response.gate` | error | a changing action whose condition (or an enclosing block's) does not skip it when `dry_run` is on: one `&&` term must be `!...dry_run`, `...dry_run == false`, or `...dry_run != true` |
+| `response.gate` | error | a changing action whose condition (or an enclosing block's) does not skip it when `dry_run` is on: one `&&` term must be `!...dry_run`, `...dry_run == false`, or `...dry_run != true`, or a variable a `let` task works out that way, such as `!setup.variables.hold` where `hold` is `dry_run \|\| approval` |
 | `data.hardcoded-secret` | error (warning in documentation) | a token, key pair, private key, or webhook URL in the file |
 | `data.personal` | error (warning in documentation) | an email address outside example domains |
 | `data.tenant-id` | error | an exported `tenantId`, or a fixed tenant ID in a tenant input |
 
-A playbook is response tier when a trigger hint is User Initiated `response`, it is tagged `Type:Response`, its type is `ResponseAction`, or it calls an action that isolates, blocks, disables, resets, revokes, locks, quarantines, purges, scans, or similar.
+A playbook is response tier when it is tagged `Type:Response`, its type is `ResponseAction`, or it calls an action that isolates, blocks, disables, resets, revokes, locks, quarantines, purges, scans, or similar. A User Initiated `response` trigger hint makes it response tier too, unless every step is a lookup or a note on the case (`Taegis.Case.addComment` or `Taegis.Case.update`).
 
 ## Connectors
 
