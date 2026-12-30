@@ -31,7 +31,17 @@ node <plugin>/skills/validation/scripts/validate.mjs cel cel-cases.json
 | `entityValue(inputs, 'key')` | a User Initiated entity | returns a list |
 | helpers | | `unique`, `flatten`, `merge`, `append`, `join`, `slice`, `sortBy`, `groupBy`, `toString`, `toTimestamp`, `isIP`, `isPrivateIP`, `ipInNetwork`, `toURLQuery`, `decodeJSON`, `encodeJSON`, `regex.extract`, `format` |
 
-The `detection*` functions take any detection record, not only `inputs`: `detectionIPs(d)` works on each item from `Taegis.GetCaseDetections` (*measured*).
+The `detection*` functions take any detection record, not only `inputs`: `detectionIPs(d)` works on each item from `Taegis.GetCaseDetections` (*measured*), when you pass `fields` that ask for the entities, such as `'id metadata { title severity } entities { entities }'`. Without `fields` the items hold only an ID, title, description, and severity, and `detectionIPs` finds nothing.
+
+### Check that a case's detections were read
+
+`Taegis.GetCaseDetections` gives an empty list both for a case with no detections and for a read that failed, so a playbook that takes the list as it comes can end SUCCESS having seen nothing. Compare it with the case's own count, from `Taegis.Case.queryCustom` with `fields: 'id detectionsCount'`:
+
+```
+size(get_detections.?outputs.detections.orValue([])) == 0 && int(get_count.?outputs.case.detectionsCount.orValue(1)) != 0
+```
+
+When that is true, end FAIL and say the detections could not be read. When the list has some but fewer than `detectionsCount`, say how many were read. With `severity_filter` a shorter list is normal, so leave it out and filter in the template instead. [case-ip-threat-feed-block](../../../examples/playbooks/case-ip-threat-feed-block/template.yaml) does all of this.
 
 ## Quirks worth knowing
 

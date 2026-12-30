@@ -4,6 +4,7 @@ All notable changes to this project are listed here. Versions follow semantic ve
 
 ## Unreleased
 
+- The `case-ip-threat-feed-block` example never found an address: it read the case's detections without asking for their entities. It now asks for them, ends FAIL when the detections can't be read, and says when only some were read. The CEL reference explains both.
 - `rules.mjs tenant-check` no longer counts every Sophos rule as matching any sensor type when the tenant returns those rules with no filters, as two lab tenants did on 30/12/2026. It warns that the sensor types can't be read, sets `sophosCoverage.sensorTypesRead` to false, and says to check Detector Explorer. Before, it could miss that Sophos already names your sensor type, and it warned about techniques from rules on other sources as if they matched yours.
 
 ## 0.4.1 (2026-12-23)
