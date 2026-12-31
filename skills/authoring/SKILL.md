@@ -62,7 +62,7 @@ Read [template-dsl.md](references/template-dsl.md) for the structure and [cel.md
 - **Tasks inside a loop or branch are invisible outside it.** Copy values out through the block task's `variables`.
 - **Task names:** lower case, digits, underscores, unique. Not a CEL word (`loop`, `if`, `int`, `string`, `map`, and others break every expression).
 - **Put `nolog: true` on any step whose request or response carries a password, token, key, or signed or webhook URL.** Fusion keeps execution logs, bodies included, permanently.
-- **Response tier:** an input `dry_run` (boolean, default true), an integer input starting `max_` that caps one run, and every changing action gated with `!...dry_run` in its condition. Report what a dry run would have done in `outcomeMessage`.
+- **Response tier:** an input `dry_run` (boolean, default true), an integer input starting `max_` that caps one run when it can change more than one thing, and every changing action gated with `!...dry_run` in its condition. Report what a dry run would have done in `outcomeMessage`.
 - **Always set `outcomeStatus` and `outcomeMessage`.** Without them a run that failed quietly shows as Completed, outcome UNKNOWN.
 - No tenant IDs, credentials, or personal data in the file. Read the tenant from the event or `TDR.tenant`.
 
