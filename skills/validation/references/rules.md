@@ -62,7 +62,7 @@ Every finding has one of these IDs. Errors block the gate. Warnings are reported
 | `ref.scope` | error | reads a task that is not in scope | |
 | `ref.self` | error | a task reads its own results | |
 | `ref.loop-item` | error | reads `loop.value` outside the loop | |
-| `ref.skipped` | error | reads a task with a `condition` or `optional: true` without a guard | `task.?outputs.x.orValue(d)` or `has(task, 'outputs.x')` |
+| `ref.skipped` | error | reads a task with a `condition` or `optional: true` without a guard. A read that only happens where the task's condition held, as in `skip != '' ? skip : task.variables.x` for a task with `condition: skip == ''`, needs none unless the task is optional | `task.?outputs.x.orValue(d)` or `has(task, 'outputs.x')` |
 | `ref.connector` | error / warning | a connector template reads an unknown name or an undeclared parameter | |
 
 A read counts as guarded when the same expression has `has(task, ...)` or an optional read of that task, when the reading task's condition (or an enclosing block's) does, or when both tasks share the same condition.
@@ -72,8 +72,8 @@ A read counts as guarded when the same expression has `has(task, ...)` or an opt
 | Rule | Level | Means |
 | ---- | ----- | ----- |
 | `secret.nolog` | error | a step that sends or reads a password, token, key, webhook, or signature has no `nolog: true`. A boolean input, a true or false result, and the error text of a step that keeps its log don't count, whatever they're called |
-| `response.dry-run` | error | a response playbook without a boolean `dry_run` input defaulting to true |
-| `response.cap` | error | no integer `max_` input with a default, or nothing reads it |
+| `response.dry-run` | error | a response playbook without a boolean `dry_run` input defaulting to true. An activity can't add an input to its interface's, so it reads `dry_run` from one of them, on when missing: `inputs.?params.dry_run.orValue(true)`. A playbook tagged `Type:Notification` that only looks things up and sends a Teams, Slack, or webhook message is not a response playbook |
+| `response.cap` | error | no integer `max_` input in a playbook that can change many things in one run: a changing step sits in a loop, or takes a list or text joined from one. Also an integer `max_` input with no default, or that nothing reads |
 | `response.gate` | error | a changing action whose condition (or an enclosing block's) does not skip it when `dry_run` is on: one `&&` term must be `!...dry_run`, `...dry_run == false`, or `...dry_run != true`, or a variable a `let` task works out that way, such as `!setup.variables.hold` where `hold` is `dry_run \|\| approval` |
 | `data.hardcoded-secret` | error (warning in documentation) | a token, key pair, private key, or webhook URL in the file |
 | `data.personal` | error (warning in documentation) | an email address outside example domains |

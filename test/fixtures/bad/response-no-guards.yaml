@@ -27,5 +27,5 @@ dsl:
         - name: isolate
           action: Taegis.SophosEndpoint.isolateEndpoint
           inputs:
-            id: inputs.host.id
+            ids: inputs.hosts.map(h, h.id)
 type: None

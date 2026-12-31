@@ -23,7 +23,7 @@ node $V offline path/to/template.yaml          # one or more files
 node $V all path/to/folder                     # every YAML file and cel-cases.json under a folder
 ```
 
-It checks: YAML parses; the fields a Playbook or Connector needs; versions; names; every CEL expression and `${...}` template parses; task references resolve, in scope and in order; reads of tasks that can be skipped or fail are guarded; tasks in loops are not read from outside; connectors, playbooks, and interfaces used are declared; secret-bearing steps have `nolog`; response playbooks have `dry_run` (default true), a `max_` cap, and gated actions; no fixed credentials, tenant IDs, or personal data. Connectors also: https only, declared hosts, declared parameters.
+It checks: YAML parses; the fields a Playbook or Connector needs; versions; names; every CEL expression and `${...}` template parses; task references resolve, in scope and in order; reads of tasks that can be skipped or fail are guarded; tasks in loops are not read from outside; connectors, playbooks, and interfaces used are declared; secret-bearing steps have `nolog`; response playbooks have `dry_run` (default true), gated actions, and a `max_` cap when one run can change many things; no fixed credentials, tenant IDs, or personal data. Connectors also: https only, declared hosts, declared parameters.
 
 Each finding has a rule ID, a level, the YAML path, and the line. Rule IDs and fixes: [rules.md](references/rules.md).
 
